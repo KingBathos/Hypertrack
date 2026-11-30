@@ -180,9 +180,9 @@ export default async function AdminPage() {
                 {rawAuditLogs.map((log: any) => (
                   <div key={log._id.toString()} className="font-mono text-xs flex gap-4 text-zinc-400 border-b border-zinc-900 pb-2">
                     <span className="text-red-500 whitespace-nowrap">[{new Date(log.timestamp).toISOString()}]</span>
-                    <span className="text-white whitespace-nowrap">ACTOR: {log.actorId}</span>
+                    <span className="text-white whitespace-nowrap">ACTOR: {log.actorId ? String(log.actorId) : "SYSTEM"}</span>
                     <span className="text-zinc-500 flex-1 truncate">
-                      {log.action} {'=>'} {log.targetId} {log.details && JSON.stringify(log.details)}
+                      {log.action} {'=>'} {log.targetId ? String(log.targetId) : ""} {log.details && JSON.stringify(log.details)}
                     </span>
                   </div>
                 ))}
