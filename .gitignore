@@ -13,6 +13,10 @@
 # testing
 /coverage
 
+# respaldos generados por scripts/backup.js (no versionar datos)
+/backups/
+/logs/
+
 # next.js
 /.next/
 /out/

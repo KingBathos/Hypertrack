@@ -1,0 +1,18 @@
+# ─────────────────────────────────────────────────────────────
+# HyperTrack — Tareas programadas (cron del sistema operativo)
+#
+# Para despliegues autohospedados (servidor propio / VPS).
+# En Vercel, la limpieza de auditoría ya corre con Cron Jobs
+# (ver vercel.json → ruta /api/cron/cleanup-audit); el respaldo
+# a archivos se mantiene en el servidor que aloja la BD o en
+# una máquina de operaciones con acceso a MongoDB.
+#
+# Instalación:  crontab ops/crontab   (ajustar rutas absolutas)
+# Documentación completa: ops/README.md
+# ─────────────────────────────────────────────────────────────
+
+# Respaldo completo de MongoDB — todos los días a las 02:00
+0 2 * * * cd /ruta/al/proyecto/Hypertrack && /usr/bin/node scripts/backup.js >> logs/backup.log 2>&1
+
+# Limpieza de audit_logs (retención AUDIT_LOG_RETENTION_DAYS) — domingos 03:00
+0 3 * * 0 cd /ruta/al/proyecto/Hypertrack && /usr/bin/node scripts/cleanup-audit-logs.js >> logs/cleanup-audit.log 2>&1
