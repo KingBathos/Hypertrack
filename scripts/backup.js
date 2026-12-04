@@ -21,7 +21,8 @@
 
 const fs = require("fs");
 const path = require("path");
-const { MongoClient, EJSON } = require("mongodb");
+const { MongoClient, BSON } = require("mongodb");
+const { EJSON } = BSON;
 require("dotenv").config({ path: ".env.local" });
 
 const uri = process.env.MONGODB_URI;
