@@ -3,7 +3,11 @@ import argon2 from "argon2";
 import { getDb } from "@/lib/db/mongodb";
 import { loginApiSchema } from "@/lib/schemas/user.schema";
 import { createSessionToken, COOKIE_NAME } from "@/lib/auth/session";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { createLogger } from "@/lib/logger";
 import type { UserDocument, LoginResponse, ApiErrorResponse } from "@/types/user";
+
+const log = createLogger("api:auth:login");
 
 // ──────────────────────────────────────────────────
 // POST /api/auth/login
@@ -57,7 +61,16 @@ export async function POST(request: Request) {
     }
 
     // 4. Verificar cuenta no bloqueada
-    if (user.account.status === "LOCKED" || user.account.status === "SUSPENDED") {
+    // Un bloqueo por fuerza bruta expira con `lockedUntil`; una
+    // suspensión administrativa (SUSPENDED) no expira sola.
+    const lockExpired =
+      user.account.status === "LOCKED" &&
+      user.authentication.lockedUntil != null &&
+      new Date(user.authentication.lockedUntil).getTime() <= Date.now();
+    if (
+      user.account.status === "SUSPENDED" ||
+      (user.account.status === "LOCKED" && !lockExpired)
+    ) {
       return NextResponse.json<ApiErrorResponse>(
         {
           success: false,
@@ -79,28 +92,18 @@ export async function POST(request: Request) {
     }
 
     if (!passwordValid) {
-      // Incrementar failedAttempts
-      await usersCollection.updateOne(
-        { _id: user._id },
-        {
-          $inc: { "authentication.failedAttempts": 1 },
-          $set: { "audit.updatedAt": new Date() },
-        }
-      );
+      // Registrar el intento fallido vía DAO: al llegar al umbral
+      // (5 intentos) la cuenta se bloquea 15 minutos (lockedUntil).
+      await UserDAO.incrementFailedLoginAttempts(user.publicId);
+      log.warn("Intento de inicio de sesión fallido", {
+        userId: user.publicId,
+        email: normalizedEmail,
+      });
       return NextResponse.json<ApiErrorResponse>(INVALID_CREDENTIALS, { status: 401 });
     }
 
-    // 6. Resetear failedAttempts y actualizar lastLoginAt
-    await usersCollection.updateOne(
-      { _id: user._id },
-      {
-        $set: {
-          "authentication.failedAttempts": 0,
-          "audit.lastLoginAt": new Date(),
-          "audit.updatedAt": new Date(),
-        },
-      }
-    );
+    // 6. Resetear failedAttempts, limpiar bloqueo y actualizar lastLoginAt
+    await UserDAO.recordSuccessfulLogin(user.publicId);
 
     // 7. Generar JWT y preparar respuesta
     const token = await createSessionToken(user.publicId, user.role || "USER");
@@ -109,6 +112,11 @@ export async function POST(request: Request) {
       { success: true, data: { publicId: user.publicId, role: user.role } },
       { status: 200 }
     );
+
+    log.info("Inicio de sesión exitoso", {
+      userId: user.publicId,
+      role: user.role || "USER",
+    });
 
     // 8. Setear cookie HTTP-only
     response.cookies.set(COOKIE_NAME, token, {
@@ -121,7 +129,7 @@ export async function POST(request: Request) {
 
     return response;
   } catch (error) {
-    console.error("[POST /api/auth/login] Error:", error);
+    log.error("Error interno en inicio de sesión", { error });
     return NextResponse.json<ApiErrorResponse>(
       {
         success: false,
