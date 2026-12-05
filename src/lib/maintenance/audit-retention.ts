@@ -14,7 +14,7 @@
  *    que implementa la misma regla de forma autónoma.
  */
 
-import { getDb } from "@/lib/db/mongodb";
+import { AuditDAO } from "@/lib/dao/audit.dao";
 import { createLogger } from "@/lib/logger";
 
 const log = createLogger("maintenance:audit-retention");
@@ -37,16 +37,13 @@ export function resolveRetentionDays(): number {
 export async function purgeOldAuditLogs(
   retentionDays: number = resolveRetentionDays()
 ): Promise<AuditPurgeResult> {
-  const db = await getDb();
   const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
-  const result = await db
-    .collection("audit_logs")
-    .deleteMany({ timestamp: { $lt: cutoff } });
+  const deletedCount = await AuditDAO.deleteLogsOlderThan(cutoff);
 
   const summary: AuditPurgeResult = {
     retentionDays,
     cutoff,
-    deletedCount: result.deletedCount ?? 0,
+    deletedCount,
   };
   log.info("Purga de audit_logs ejecutada", {
     retentionDays,

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
-import type { UserDocument } from "@/types/user";
+import { UserDAO } from "@/lib/dao/user.dao";
 import { linkProfessional } from "@/actions/profile";
 
 export const metadata: Metadata = {
@@ -16,11 +15,8 @@ export default async function ProfilePage() {
     return null;
   }
 
-  const db = await getDb();
-  const usersCollection = db.collection<UserDocument>("users");
-
-  // Obtener documento del usuario actual
-  const user = await usersCollection.findOne({ publicId: session.sub });
+  // Obtener documento del usuario actual (vía DAO)
+  const user = await UserDAO.findByPublicId(session.sub);
 
   if (!user) {
     return (
@@ -35,11 +31,11 @@ export default async function ProfilePage() {
   let nutritionistDoc = null;
 
   if (user.coachId) {
-    coachDoc = await usersCollection.findOne({ publicId: user.coachId });
+    coachDoc = await UserDAO.findByPublicId(user.coachId);
   }
 
   if (user.nutritionistId) {
-    nutritionistDoc = await usersCollection.findOne({ publicId: user.nutritionistId });
+    nutritionistDoc = await UserDAO.findByPublicId(user.nutritionistId);
   }
 
   return (

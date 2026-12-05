@@ -1,19 +1,14 @@
-import { Db, ObjectId } from "mongodb";
+import { ObjectId } from "mongodb";
+import { WorkoutDAO } from "../dao/workout.dao";
 
-export async function applyAutoProgression(db: Db, userId: string, routines: any[]) {
+export async function applyAutoProgression(userId: string, routines: any[]) {
   // El objetivo es analizar las rutinas que tocan hoy e inyectar sugerencias inteligentes
   for (const routine of routines) {
     for (const ex of routine.exercises) {
       const exName = ex.exerciseName.trim();
-      
-      // Buscar la última vez que el usuario hizo este ejercicio
-      const lastSession = await db.collection("workout_sessions").aggregate([
-        { $match: { clientId: new ObjectId(userId) } },
-        { $sort: { startedAt: -1 } },
-        { $unwind: "$exercises" },
-        { $match: { "exercises.exerciseName": { $regex: new RegExp(`^${exName}$`, "i") } } },
-        { $limit: 1 }
-      ]).toArray();
+
+      // Buscar la última vez que el usuario hizo este ejercicio (vía DAO)
+      const lastSession = await WorkoutDAO.getLastExerciseSession(new ObjectId(userId), exName);
 
       if (lastSession.length > 0) {
         const lastExerciseData = lastSession[0].exercises;

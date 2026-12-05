@@ -2,11 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
-import { getDb } from "@/lib/db/mongodb";
-import type { UserDocument } from "@/types/user";
-import type { ProfileDocument, BodyMeasurementDocument } from "@/types/profile";
-import type { ProgramAssignmentDocument } from "@/types/workout";
-import type { NutritionPlanDocument } from "@/types/nutrition";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { ProfileDAO } from "@/lib/dao/profile.dao";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
+import { NutritionDAO } from "@/lib/dao/nutrition.dao";
 import MealLogger from "@/components/nutrition/MealLogger";
 import StatRadar from "@/components/telemetry/StatRadar";
 import BiometricsUpdater from "@/components/telemetry/BiometricsUpdater";
@@ -25,21 +24,11 @@ export default async function UserDashboard() {
   if (session.role === "NUTRITIONIST") redirect("/nutritionist");
   if (session.role === "ADMIN") redirect("/admin");
 
-  const db = await getDb();
-  
   // ─────────────────────────────────────────────
-  // 1. User & Profile
+  // 1. User & Profile (todo vía capa DAO)
   // ─────────────────────────────────────────────
-  const usersCol = db.collection<UserDocument>("users");
-  const user = await usersCol.findOne({ publicId: session.sub });
+  const user = await UserDAO.findByPublicId(session.sub);
   if (!user) return null;
-
-  const profilesCol = db.collection<ProfileDocument>("profiles");
-  const measurementsCol = db.collection<BodyMeasurementDocument>("body_measurements");
-  const programsCol = db.collection<ProgramAssignmentDocument>("program_assignments");
-  const nutritionCol = db.collection<NutritionPlanDocument>("nutrition_plans");
-  const mealLogsCol = db.collection("meal_logs");
-  const workoutSessionsCol = db.collection("workout_sessions");
 
   const startOfDay = new Date();
   startOfDay.setUTCHours(0,0,0,0);
@@ -53,12 +42,12 @@ export default async function UserDashboard() {
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
   const [profile, latestMeasurement, activeProgram, activeNutrition, todayMeals, recentWorkouts] = await Promise.all([
-    profilesCol.findOne({ userId: user._id }),
-    measurementsCol.find({ $or: [{ userId: user._id }, { clientId: user._id }] }).sort({ logDate: -1, date: -1 }).limit(1).toArray(),
-    programsCol.findOne({ clientId: user._id, status: "ACTIVE" }),
-    nutritionCol.findOne({ clientId: user._id, status: "ACTIVE" }),
-    mealLogsCol.find({ userId: user._id, loggedAt: { $gte: startOfDay, $lte: endOfDay } }).toArray(),
-    workoutSessionsCol.find({ clientId: user._id, startedAt: { $gte: thirtyDaysAgo } }).sort({ startedAt: -1 }).toArray(),
+    ProfileDAO.findProfileByUserId(user._id),
+    ProfileDAO.getLatestMeasurements(user._id, 1),
+    WorkoutDAO.getActiveAssignment(user._id),
+    NutritionDAO.findActivePlanByClientId(user._id),
+    NutritionDAO.findMealLogsByLoggedRange(user._id, startOfDay, endOfDay),
+    WorkoutDAO.getSessionsSince(user._id, thirtyDaysAgo),
   ]);
 
   const measurement: any = latestMeasurement[0] || null;
@@ -71,7 +60,7 @@ export default async function UserDashboard() {
   // ─────────────────────────────────────────────
   let programDetails: any = null;
   if (activeProgram) {
-    programDetails = await db.collection("training_programs").findOne({ _id: activeProgram.programVersionId });
+    programDetails = await WorkoutDAO.findProgramById(activeProgram.programVersionId);
   }
 
   // ─────────────────────────────────────────────
@@ -105,7 +94,7 @@ export default async function UserDashboard() {
     if (w.audit?.createdAt) activityDays.add(new Date(w.audit.createdAt).toDateString());
   });
   // Also count meal logging days from the last 7 days
-  const recentMealLogs = await mealLogsCol.find({ userId: user._id, loggedAt: { $gte: sevenDaysAgo } }).toArray();
+  const recentMealLogs = await NutritionDAO.findMealLogsByLoggedRange(user._id, sevenDaysAgo);
   recentMealLogs.forEach(m => {
     if (m.loggedAt) activityDays.add(new Date(m.loggedAt).toDateString());
   });

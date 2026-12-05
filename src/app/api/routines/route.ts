@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
 import { workoutProgramSchema } from "@/lib/schemas/routine.schema";
 
 export async function GET() {
@@ -8,12 +8,8 @@ export async function GET() {
     const session = await getSession();
     if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 
-    const db = await getDb();
-    // Obtener todas las rutinas del usuario, excepto las ARCHIVED
-    const routines = await db.collection("workout_programs").find({
-      clientId: session.sub,
-      status: { $ne: "ARCHIVED" }
-    }).sort({ createdAt: -1 }).toArray();
+    // Obtener todas las rutinas del usuario, excepto las ARCHIVED (vía DAO)
+    const routines = await WorkoutDAO.getUserWorkoutPrograms(session.sub);
 
     return NextResponse.json({ routines }, { status: 200 });
   } catch (error) {
@@ -41,15 +37,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Datos inválidos", details: parsed.error.format() }, { status: 400 });
     }
 
-    const db = await getDb();
-    
     const doc = {
       ...parsed.data,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
 
-    const result = await db.collection("workout_programs").insertOne(doc);
+    const result = await WorkoutDAO.insertWorkoutProgram(doc);
 
     return NextResponse.json({ id: result.insertedId, message: "Rutina creada exitosamente" }, { status: 201 });
   } catch (error) {

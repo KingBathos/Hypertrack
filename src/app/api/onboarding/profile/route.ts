@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { ProfileDAO } from "@/lib/dao/profile.dao";
 import { profileApiSchema } from "@/lib/schemas/profile.schema";
 import { generatePublicId } from "@/lib/utils/id";
 import type { ProfileDocument, ProfileResponse } from "@/types/profile";
-import type { UserDocument } from "@/types/user";
 import type { ApiErrorResponse } from "@/types/user";
 
 // ──────────────────────────────────────────────────
@@ -51,16 +50,8 @@ export async function POST(request: Request) {
       sleepHoursAvg,
     } = parsed.data;
 
-    // 2. Conectar
-    const db = await getDb();
-    const usersCollection = db.collection<UserDocument>("users");
-    const profilesCollection = db.collection<ProfileDocument>("profiles");
-
-    // 3. Buscar usuario por publicId → obtener su ObjectId (_id)
-    const userDoc = await usersCollection.findOne(
-      { publicId: userPublicId },
-      { projection: { _id: 1 } }
-    );
+    // 2. Buscar usuario por publicId → obtener su ObjectId (_id), vía DAO
+    const userDoc = await UserDAO.findByPublicId(userPublicId);
 
     if (!userDoc) {
       return NextResponse.json<ApiErrorResponse>(
@@ -73,10 +64,7 @@ export async function POST(request: Request) {
     }
 
     // 4. Verificar que no exista perfil activo para este usuario
-    const existingProfile = await profilesCollection.findOne(
-      { userId: userDoc._id },
-      { projection: { _id: 1 } }
-    );
+    const existingProfile = await ProfileDAO.findProfileByUserId(userDoc._id);
 
     if (existingProfile) {
       return NextResponse.json<ApiErrorResponse>(
@@ -150,8 +138,8 @@ export async function POST(request: Request) {
       },
     };
 
-    // 7. Insertar
-    await profilesCollection.insertOne(profileDocument as ProfileDocument);
+    // 7. Insertar (vía DAO)
+    await ProfileDAO.insertProfile(profileDocument);
 
     // 8. Respuesta
     return NextResponse.json<ProfileResponse>(

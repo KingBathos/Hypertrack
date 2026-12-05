@@ -1,5 +1,8 @@
 import { setNutritionProtocol } from "./actions";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { ProfileDAO } from "@/lib/dao/profile.dao";
+import { NutritionDAO } from "@/lib/dao/nutrition.dao";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import Link from "next/link";
@@ -30,8 +33,12 @@ export default async function NutritionistClientPage({ params }: { params: Promi
   }
 
   const resolvedParams = await params;
-  const db = await getDb();
-  const client = await db.collection("users").findOne({ publicId: resolvedParams.clientId });
+  const client = await UserDAO.findByPublicId(resolvedParams.clientId);
+  // Nombre visible: campo legado `name` si existe; si no, el email del cliente
+  const clientDisplayName =
+    (client as { name?: string } | null)?.name ||
+    client?.email?.value ||
+    (client?.email as unknown as string);
 
   if (!client) {
     return <div className="text-white p-10 font-mono">Cliente no encontrado.</div>;
@@ -40,7 +47,7 @@ export default async function NutritionistClientPage({ params }: { params: Promi
   // ─────────────────────────────────────────────
   // 1. Profile & Biometrics (con TDEE REAL)
   // ─────────────────────────────────────────────
-  const profile = await db.collection("profiles").findOne({ userId: client._id });
+  const profile = await ProfileDAO.findProfileByUserId(client._id);
   let bmr = 0;
   let tdee = 0;
   let profileWeight = 0;
@@ -93,21 +100,15 @@ export default async function NutritionistClientPage({ params }: { params: Promi
   // ─────────────────────────────────────────────
   // 1b. Últimas circunferencias corporales
   // ─────────────────────────────────────────────
-  const latestCircumference = await db.collection("body_measurements")
-    .findOne(
-      { userId: client._id, circumferences: { $exists: true } },
-      { sort: { date: -1 } }
-    );
+  const latestCircumference = await ProfileDAO.findLatestMeasurementWithCircumferences(client._id);
   const circumferences = latestCircumference?.circumferences || null;
   const waistToHipRatio = latestCircumference?.waistToHipRatio || null;
 
   // ─────────────────────────────────────────────
   // 2. Active Nutrition Plan
   // ─────────────────────────────────────────────
-  const activePlan = await db.collection("nutrition_plans").findOne(
-    { clientId: client._id, status: "ACTIVE" },
-    { sort: { "audit.createdAt": -1 } }
-  );
+  // El plan puede venir con la forma actual (`dailyTargets`) o la legada (`targets`)
+  const activePlan: any = await NutritionDAO.getActivePlanByClientId(client._id);
 
   const planCalories = activePlan?.targets?.dailyCalories || activePlan?.dailyTargets?.calories || 0;
   const planProtein = activePlan?.targets?.macros?.protein || activePlan?.dailyTargets?.proteinGrams || 0;
@@ -120,10 +121,7 @@ export default async function NutritionistClientPage({ params }: { params: Promi
   // ─────────────────────────────────────────────
   // 3. Weight Telemetry (with profile base)
   // ─────────────────────────────────────────────
-  const measurementsRaw = await db.collection("body_measurements")
-    .find({ userId: client._id })
-    .sort({ date: 1 })
-    .toArray();
+  const measurementsRaw = await ProfileDAO.getMeasurementHistoryByUserId(client._id);
 
   const weightData = measurementsRaw.map(m => ({
     date: new Date(m.date).toLocaleDateString("es-ES", { day: "2-digit", month: "short" }),
@@ -152,14 +150,7 @@ export default async function NutritionistClientPage({ params }: { params: Promi
   // Buscamos todas las comidas asociadas al usuario (client._id y client.publicId)
   // El historial pertenece al ATLETA y persiste aunque cambie de nutricionista.
   // ─────────────────────────────────────────────
-  const allMealLogs = await db.collection("meal_logs").find({
-    $or: [
-      { userId: client._id },
-      { userId: client.publicId },
-      { clientId: client._id },
-      { clientId: client.publicId }
-    ]
-  }).sort({ date: -1, loggedAt: -1, "audit.createdAt": -1 }).toArray();
+  const allMealLogs = await NutritionDAO.getMealLogsByIdentity(client._id, client.publicId);
 
   // Filtrar comidas de los últimos 7 días para las gráficas de adherencia semanal
   const sevenDaysAgo = new Date();
@@ -226,14 +217,7 @@ export default async function NutritionistClientPage({ params }: { params: Promi
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-  const recentWorkouts = await db.collection("workout_sessions").find({
-    $or: [
-      { clientId: client._id },
-      { userId: client.publicId },
-      { clientId: client.publicId }
-    ],
-    startedAt: { $gte: thirtyDaysAgo }
-  }).sort({ startedAt: -1 }).limit(30).toArray();
+  const recentWorkouts = await WorkoutDAO.getRecentSessionsByIdentity(client._id, client.publicId, thirtyDaysAgo, 30);
 
   const athleteWeightForLoad = currentWeight > 0 ? currentWeight : (profileWeight > 0 ? profileWeight : 75);
   const trainingLoad = analyzeTrainingLoad(recentWorkouts as any, athleteWeightForLoad);
@@ -358,7 +342,7 @@ export default async function NutritionistClientPage({ params }: { params: Promi
             DASHBOARD DEL ATLETA
           </h1>
           <p className="mt-2 text-base sm:text-lg text-zinc-400 font-mono uppercase tracking-widest font-bold">
-            CLIENTE: <span className="text-red-600 font-black">{client.name || client.email?.value || client.email}</span>
+            CLIENTE: <span className="text-red-600 font-black">{clientDisplayName}</span>
           </p>
           <p className="mt-1 text-xs text-zinc-500 font-mono">
             ID: <span className="text-zinc-400 select-all">{client.publicId}</span>

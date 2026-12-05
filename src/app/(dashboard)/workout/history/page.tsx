@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
 import { redirect } from "next/navigation";
 import MuscleHeatmap from "@/components/telemetry/MuscleHeatmap";
 import { SessionComments } from "@/components/workout/SessionComments";
@@ -8,14 +9,10 @@ export default async function WorkoutHistoryPage() {
   const session = await getSession();
   if (!session) redirect("/auth/login");
 
-  const db = await getDb();
-  const user = await db.collection("users").findOne({ publicId: session.sub });
+  const user = await UserDAO.findByPublicId(session.sub);
   if (!user) redirect("/auth/login");
 
-  const history = await db.collection("workout_sessions")
-    .find({ clientId: user._id })
-    .sort({ finishedAt: -1 })
-    .toArray();
+  const history = await WorkoutDAO.getFullSessionHistory(user._id);
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 relative z-10">

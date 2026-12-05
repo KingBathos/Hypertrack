@@ -55,6 +55,16 @@ class AuditDAOImpl extends BaseDAO<AuditLogDocument> {
   }
 
   /**
+   * Elimina los registros anteriores a la fecha de corte indicada
+   * (política de retención de auditoría). Devuelve cuántos se borraron.
+   */
+  async deleteLogsOlderThan(cutoff: Date): Promise<number> {
+    const coll = await this.getCollection();
+    const result = await coll.deleteMany({ timestamp: { $lt: cutoff } });
+    return result.deletedCount ?? 0;
+  }
+
+  /**
    * Obtiene el historial de eventos que involucran a un actor o target específico.
    */
   async getLogsByActorOrTarget(identifier: string | ObjectId, limit: number = 30): Promise<AuditLogDocument[]> {

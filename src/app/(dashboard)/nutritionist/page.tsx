@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { NutritionDAO } from "@/lib/dao/nutrition.dao";
 import { getSession } from "@/lib/auth/session";
-import type { UserDocument } from "@/types/user";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 
@@ -33,14 +33,8 @@ export default async function NutritionistDashboard() {
     redirect("/dashboard");
   }
 
-  const db = await getDb();
-  
-  // Buscar a los usuarios asignados a este nutricionista
-  const usersCollection = db.collection<UserDocument>("users");
-  const rawClients = await usersCollection.find({ 
-    role: "USER",
-    nutritionistId: session.sub
-  }).toArray();
+  // Buscar a los usuarios asignados a este nutricionista (vía DAO)
+  const rawClients = await UserDAO.findAthletesByNutritionistPublicId(session.sub);
 
   const clients = rawClients.map((client) => ({
     ...client,
@@ -51,25 +45,8 @@ export default async function NutritionistDashboard() {
   const clientIds = rawClients.map(c => c._id);
   const clientPublicIds = clients.map(c => c.publicId);
 
-  // Conteo de comidas en meal_logs
-  const mealCountsRaw = await db.collection("meal_logs").aggregate([
-    {
-      $match: {
-        $or: [
-          { userId: { $in: clientIds } },
-          { userId: { $in: clientPublicIds } },
-          { clientId: { $in: clientIds } },
-          { clientId: { $in: clientPublicIds } }
-        ]
-      }
-    },
-    {
-      $group: {
-        _id: { $ifNull: ["$userId", "$clientId"] },
-        count: { $sum: 1 }
-      }
-    }
-  ]).toArray();
+  // Conteo de comidas en meal_logs (pipeline encapsulado en el DAO)
+  const mealCountsRaw = await NutritionDAO.aggregateMealCountsForClients(clientIds, clientPublicIds);
 
   const mealCounts: Record<string, number> = {};
   mealCountsRaw.forEach((m: any) => {
@@ -77,10 +54,7 @@ export default async function NutritionistDashboard() {
   });
 
   // Planes nutricionales activos
-  const activePlansRaw = await db.collection("nutrition_plans").find({
-    clientId: { $in: clientIds },
-    status: "ACTIVE"
-  }).toArray();
+  const activePlansRaw = await NutritionDAO.findActivePlansByClientIds(clientIds);
 
   const activePlansByClient: Record<string, any> = {};
   activePlansRaw.forEach((p: any) => {

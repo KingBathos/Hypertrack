@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import { getDb } from "@/lib/db/mongodb";
-import type { UserDocument } from "@/types/user";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
+import { NutritionDAO } from "@/lib/dao/nutrition.dao";
+import { AuditDAO } from "@/lib/dao/audit.dao";
 import { getSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
 import { updateUserRole } from "@/actions/admin";
@@ -15,24 +17,13 @@ export default async function AdminPage() {
   if (!session || session.role !== "ADMIN") {
     redirect("/dashboard");
   }
-  const db = await getDb();
-  const usersCollection = db.collection<UserDocument>("users");
-  const workoutsCollection = db.collection("workout_sessions");
-  const plansCollection = db.collection("nutrition_plans");
-  const auditLogsCollection = db.collection("audit_logs");
-
-  // Promesas en paralelo para optimizar la carga
+  // Promesas en paralelo para optimizar la carga (todas vía capa DAO)
   const [totalUsers, totalKilosRaw, activePlans, rawUsers, rawAuditLogs] = await Promise.all([
-    usersCollection.countDocuments({ role: "USER" }),
-    workoutsCollection.aggregate([
-      { $unwind: "$exercises" },
-      { $unwind: "$exercises.sets" },
-      { $match: { "exercises.sets.completed": true } },
-      { $group: { _id: null, totalKilos: { $sum: { $multiply: ["$exercises.sets.weight", "$exercises.sets.reps"] } } } }
-    ]).toArray(),
-    plansCollection.countDocuments({ status: "ACTIVE" }),
-    usersCollection.find({}).sort({ "audit.createdAt": -1 }).toArray(),
-    auditLogsCollection.find({}).sort({ timestamp: -1 }).limit(10).toArray()
+    UserDAO.countByRole("USER"),
+    WorkoutDAO.aggregateTotalCompletedKilos(),
+    NutritionDAO.countActivePlans(),
+    UserDAO.findAllSortedByCreatedAt(),
+    AuditDAO.getRecentLogs(10)
   ]);
 
   const totalKilosLevantados = totalKilosRaw[0]?.totalKilos || 0;

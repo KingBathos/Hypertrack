@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { NutritionDAO } from "@/lib/dao/nutrition.dao";
 import { generatePublicId } from "@/lib/utils/id";
 import { nutritionPlanSchema } from "@/lib/schemas/nutrition.schema";
-import type { UserDocument } from "@/types/user";
-import type { NutritionPlanDocument } from "@/types/nutrition";
 
 // ──────────────────────────────────────────────────
 // GET /api/nutrition/plan — Obtiene el plan activo
@@ -17,18 +16,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    const db = await getDb();
-    const user = await db
-      .collection<UserDocument>("users")
-      .findOne({ publicId: session.sub }, { projection: { _id: 1 } });
+    const user = await UserDAO.findByPublicId(session.sub);
 
     if (!user) {
       return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
     }
 
-    const plan = await db
-      .collection<NutritionPlanDocument>("nutrition_plans")
-      .findOne({ clientId: user._id, status: "ACTIVE" });
+    const plan = await NutritionDAO.findActivePlanByClientId(user._id);
 
     if (!plan) {
       return NextResponse.json({ data: null });
@@ -79,41 +73,22 @@ export async function POST(request: NextRequest) {
     
     const data = result.data;
 
-    const db = await getDb();
-    const user = await db
-      .collection<UserDocument>("users")
-      .findOne({ publicId: session.sub }, { projection: { _id: 1 } });
+    const user = await UserDAO.findByPublicId(session.sub);
 
     if (!user) {
       return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
     }
 
-    // Inactivar cualquier plan anterior
-    await db.collection<NutritionPlanDocument>("nutrition_plans").updateMany(
-      { clientId: user._id, status: "ACTIVE" },
-      { $set: { status: "CANCELLED", "audit.updatedAt": new Date() } }
-    );
-
-    // Crear el nuevo plan
-    const newPlan: NutritionPlanDocument = {
+    // El DAO inactiva cualquier plan anterior y crea el nuevo plan
+    const newPlan = await NutritionDAO.createPlan({
       publicId: generatePublicId("nut"),
       clientId: user._id,
-      status: "ACTIVE",
-      dailyTargets: {
-        calories: Number(data.dailyCalories),
-        proteinGrams: Number(data.macros.protein),
-        carbsGrams: Number(data.macros.carbs),
-        fatsGrams: Number(data.macros.fats),
-      },
-      startDate: new Date(),
-      audit: {
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        createdBy: user._id,
-      }
-    };
-
-    await db.collection<NutritionPlanDocument>("nutrition_plans").insertOne(newPlan);
+      authorId: user._id,
+      dailyCalories: data.dailyCalories,
+      proteinGrams: data.macros.protein,
+      carbsGrams: data.macros.carbs,
+      fatsGrams: data.macros.fats,
+    });
 
     return NextResponse.json({
       success: true,

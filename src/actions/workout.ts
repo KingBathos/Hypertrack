@@ -7,7 +7,7 @@ import { logSecurityAction } from "@/lib/audit";
 import { UserDAO } from "@/lib/dao/user.dao";
 import { WorkoutDAO } from "@/lib/dao/workout.dao";
 import { calculateEpley1RM, calculateVolumeLoad } from "@/lib/domain/biomechanics";
-import { getDb } from "@/lib/db/mongodb";
+import { ProfileDAO } from "@/lib/dao/profile.dao";
 
 function generateId(prefix: string) {
   return `${prefix}_${crypto.randomBytes(13).toString("hex").toUpperCase()}`;
@@ -261,15 +261,10 @@ export async function logWorkoutSession(data: {
   }
 
   if (totalVolume > 0) {
-    const db = await getDb();
-    await db.collection("profiles").updateOne(
-      { userId: user._id },
-      {
-        $inc: {
-          lifetimeVolume: totalVolume,
-          totalXp: Math.floor(totalVolume * 0.1),
-        },
-      }
+    await ProfileDAO.incrementLifetimeVolumeAndXp(
+      user._id,
+      totalVolume,
+      Math.floor(totalVolume * 0.1)
     );
   }
 

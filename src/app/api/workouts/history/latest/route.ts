@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
 
 export async function GET(request: Request) {
   try {
@@ -12,32 +13,18 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const exerciseNamesParam = searchParams.get("exercises");
     
-    const db = await getDb();
-    const usersCol = db.collection("users");
-    const user = await usersCol.findOne({ publicId: session.sub });
-    
+    const user = await UserDAO.findByPublicId(session.sub);
+
     if (!user) {
       return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
     }
 
-    const workoutsCol = db.collection("workout_sessions");
+    const exerciseNames = exerciseNamesParam
+      ? exerciseNamesParam.split(",").map(n => n.trim().toLowerCase())
+      : null;
 
-    let query: any = { clientId: user._id };
-
-    if (exerciseNamesParam) {
-      const names = exerciseNamesParam.split(",").map(n => n.trim().toLowerCase());
-      query = {
-        ...query,
-        "exercises.exerciseName": { $in: names.map(n => new RegExp(`^${n}$`, "i")) }
-      };
-    }
-
-    // Buscar los últimos 10 entrenamientos para buscar el historial
-    const recentWorkouts = await workoutsCol
-      .find(query)
-      .sort({ startedAt: -1 })
-      .limit(10)
-      .toArray();
+    // Buscar los últimos 10 entrenamientos para buscar el historial (vía DAO)
+    const recentWorkouts = await WorkoutDAO.findRecentSessionsForHistory(user._id, exerciseNames);
 
     const historyMap = new Map();
 

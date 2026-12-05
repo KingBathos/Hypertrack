@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getDb } from "@/lib/db/mongodb";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
 import { getSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
 import { addExercise, deleteExercise } from "@/actions/admin";
@@ -14,8 +14,7 @@ export default async function AdminExercisesPage() {
     redirect("/dashboard");
   }
 
-  const db = await getDb();
-  const rawExercises = await db.collection("exercise_library").find({}).sort({ "audit.createdAt": -1 }).toArray();
+  const rawExercises = await WorkoutDAO.getAllExercisesSortedByCreation();
 
   const exercises = rawExercises.map(e => ({
     publicId: e.publicId,

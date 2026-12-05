@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
 import { ObjectId } from "mongodb";
 import { ROUTINE_STATUS } from "@/lib/schemas/routine.schema";
 
@@ -24,10 +24,10 @@ export async function PUT(
         return NextResponse.json({ error: "Estado inválido" }, { status: 400 });
     }
 
-    const db = await getDb();
-    const result = await db.collection("workout_programs").updateOne(
-      { _id: new ObjectId(id), clientId: session.sub },
-      { $set: { status, updatedAt: new Date() } }
+    const result = await WorkoutDAO.updateWorkoutProgramStatus(
+      new ObjectId(id),
+      session.sub,
+      status
     );
 
     if (result.matchedCount === 0) {

@@ -319,6 +319,461 @@ class WorkoutDAOImpl extends BaseDAO<any> {
       .limit(limit)
       .toArray();
   }
+
+  // ─────────────────────────────────────────────
+  // 6. Consultas adicionales de biblioteca y programas
+  // ─────────────────────────────────────────────
+
+  async getAllExercisesSortedByCreation() {
+    const db = await this.getDatabase();
+    return db
+      .collection("exercise_library")
+      .find({})
+      .sort({ "audit.createdAt": -1 })
+      .toArray();
+  }
+
+  async findProgramById(id: ObjectId) {
+    const db = await this.getDatabase();
+    return db.collection("training_programs").findOne({ _id: id });
+  }
+
+  async findProgramsByAuthorUnsorted(authorId: ObjectId) {
+    const db = await this.getDatabase();
+    return db.collection("training_programs").find({ authorId }).toArray();
+  }
+
+  // ─────────────────────────────────────────────
+  // 7. Rutinas del atleta (`workout_programs`)
+  // ─────────────────────────────────────────────
+
+  async getUserWorkoutPrograms(clientId: string) {
+    const db = await this.getDatabase();
+    return db
+      .collection("workout_programs")
+      .find({ clientId, status: { $ne: "ARCHIVED" } })
+      .sort({ createdAt: -1 })
+      .toArray();
+  }
+
+  async insertWorkoutProgram(doc: Record<string, any>) {
+    const db = await this.getDatabase();
+    return db.collection("workout_programs").insertOne(doc);
+  }
+
+  async updateWorkoutProgramStatus(id: ObjectId, clientId: string, status: string) {
+    const db = await this.getDatabase();
+    return db.collection("workout_programs").updateOne(
+      { _id: id, clientId },
+      { $set: { status, updatedAt: new Date() } }
+    );
+  }
+
+  // ─────────────────────────────────────────────
+  // 8. Sesiones: inserción de documentos completos,
+  //    comentarios e historiales por identidad
+  // ─────────────────────────────────────────────
+
+  /**
+   * Inserta un documento de sesión ya construido por el llamador
+   * (rutas que arman el documento según su propio $jsonSchema).
+   */
+  async insertRawSession(doc: Record<string, any>) {
+    const db = await this.getDatabase();
+    return db.collection("workout_sessions").insertOne(doc as any);
+  }
+
+  async pushCommentByPublicId(publicId: string, comment: Record<string, any>) {
+    const db = await this.getDatabase();
+    const result = await db
+      .collection("workout_sessions")
+      .updateOne({ publicId }, { $push: { comments: comment } as any });
+    return result.matchedCount;
+  }
+
+  async pushCommentByObjectId(id: ObjectId, comment: Record<string, any>) {
+    const db = await this.getDatabase();
+    const result = await db
+      .collection("workout_sessions")
+      .updateOne({ _id: id }, { $push: { comments: comment } as any });
+    return result.matchedCount;
+  }
+
+  /**
+   * Busca una sesión por su publicId o, si la referencia es un ObjectId
+   * válido, también por su `_id`; proyecta solo los comentarios.
+   */
+  async findSessionComments(sessionRef: string) {
+    const db = await this.getDatabase();
+    const query = ObjectId.isValid(sessionRef)
+      ? { $or: [{ publicId: sessionRef }, { _id: new ObjectId(sessionRef) }] }
+      : { publicId: sessionRef };
+    return db
+      .collection("workout_sessions")
+      .findOne(query, { projection: { comments: 1 } });
+  }
+
+  async getSessionsSince(clientId: ObjectId, since: Date) {
+    const db = await this.getDatabase();
+    return db
+      .collection("workout_sessions")
+      .find({ clientId, startedAt: { $gte: since } })
+      .sort({ startedAt: -1 })
+      .toArray();
+  }
+
+  async getFullSessionHistory(clientId: ObjectId) {
+    const db = await this.getDatabase();
+    return db
+      .collection("workout_sessions")
+      .find({ clientId })
+      .sort({ finishedAt: -1 })
+      .toArray();
+  }
+
+  /**
+   * Sesiones asociadas a un atleta por ObjectId o por publicId
+   * (las sesiones históricas pueden referenciar cualquiera de ambos).
+   */
+  async getSessionsByIdentity(clientId: ObjectId, publicId: string) {
+    const db = await this.getDatabase();
+    return db
+      .collection("workout_sessions")
+      .find({
+        $or: [
+          { clientId },
+          { userId: publicId },
+          { clientId: publicId as any },
+        ],
+      })
+      .sort({ startedAt: -1, finishedAt: -1 })
+      .toArray();
+  }
+
+  async getRecentSessionsByIdentity(
+    clientId: ObjectId,
+    publicId: string,
+    since: Date,
+    limit: number = 30
+  ) {
+    const db = await this.getDatabase();
+    return db
+      .collection("workout_sessions")
+      .find({
+        $or: [
+          { clientId },
+          { userId: publicId },
+          { clientId: publicId as any },
+        ],
+        startedAt: { $gte: since },
+      })
+      .sort({ startedAt: -1 })
+      .limit(limit)
+      .toArray();
+  }
+
+  async getPersonalRecordsByIdentity(clientId: ObjectId, publicId: string) {
+    const db = await this.getDatabase();
+    return db
+      .collection("personal_records")
+      .find({
+        $or: [{ clientId }, { userId: publicId }],
+      })
+      .sort({ dateAchieved: -1 })
+      .toArray();
+  }
+
+  /**
+   * Últimas sesiones del atleta para reconstruir su historial por ejercicio.
+   * Si se indican nombres, filtra por coincidencia exacta (case-insensitive).
+   */
+  async findRecentSessionsForHistory(clientId: ObjectId, exerciseNames: string[] | null) {
+    const db = await this.getDatabase();
+    let query: any = { clientId };
+    if (exerciseNames) {
+      query = {
+        ...query,
+        "exercises.exerciseName": {
+          $in: exerciseNames.map((n) => new RegExp(`^${n}$`, "i")),
+        },
+      };
+    }
+    return db
+      .collection("workout_sessions")
+      .find(query)
+      .sort({ startedAt: -1 })
+      .limit(10)
+      .toArray();
+  }
+
+  // ─────────────────────────────────────────────
+  // 9. Agregaciones analíticas
+  // ─────────────────────────────────────────────
+
+  /** Máximo peso histórico del atleta en un ejercicio (base del cálculo de PRs). */
+  async getMaxHistoricalWeight(clientId: ObjectId, exerciseName: string): Promise<number> {
+    const db = await this.getDatabase();
+    const result = await db
+      .collection("workout_sessions")
+      .aggregate([
+        { $match: { clientId } },
+        { $unwind: "$exercises" },
+        { $match: { "exercises.exerciseName": { $regex: new RegExp(`^${exerciseName}$`, "i") } } },
+        { $unwind: "$exercises.sets" },
+        { $group: { _id: null, maxWeight: { $max: "$exercises.sets.weight" } } },
+      ])
+      .toArray();
+    return result.length > 0 ? result[0].maxWeight : 0;
+  }
+
+  /**
+   * Última sesión en la que el atleta realizó un ejercicio
+   * (base de la progresión automática de cargas).
+   */
+  async getLastExerciseSession(clientId: ObjectId, exerciseName: string) {
+    const db = await this.getDatabase();
+    return db
+      .collection("workout_sessions")
+      .aggregate([
+        { $match: { clientId } },
+        { $sort: { startedAt: -1 } },
+        { $unwind: "$exercises" },
+        { $match: { "exercises.exerciseName": { $regex: new RegExp(`^${exerciseName}$`, "i") } } },
+        { $limit: 1 },
+      ])
+      .toArray();
+  }
+
+  /** PRs agrupados por ejercicio a partir de los sets marcados `isPR`. */
+  async aggregatePRsByExercise(clientId: ObjectId) {
+    const db = await this.getDatabase();
+    const pipeline = [
+      { $match: { clientId } },
+      { $unwind: "$exercises" },
+      { $unwind: "$exercises.sets" },
+      { $match: { "exercises.sets.isPR": true } },
+      {
+        $group: {
+          _id: "$exercises.exerciseName",
+          maxWeight: { $max: "$exercises.sets.weight" },
+          lastPRDate: { $max: "$startedAt" },
+        },
+      },
+      { $sort: { lastPRDate: -1 } },
+    ];
+    return db.collection("workout_sessions").aggregate(pipeline).toArray();
+  }
+
+  /** Volumen de carga agregado por día desde una fecha. */
+  async aggregateDailyVolume(clientId: ObjectId, since: Date) {
+    const db = await this.getDatabase();
+    const pipeline = [
+      {
+        $match: {
+          clientId,
+          startedAt: { $gte: since },
+        },
+      },
+      { $unwind: "$exercises" },
+      { $unwind: "$exercises.sets" },
+      {
+        $project: {
+          date: {
+            $dateToString: { format: "%Y-%m-%d", date: "$startedAt" },
+          },
+          volume: {
+            $multiply: ["$exercises.sets.weight", "$exercises.sets.reps"],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: "$date",
+          totalVolume: { $sum: "$volume" },
+          totalSets: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+      {
+        $project: {
+          _id: 0,
+          date: "$_id",
+          volume: { $round: ["$totalVolume", 0] },
+          sets: "$totalSets",
+        },
+      },
+    ];
+    return db.collection("workout_sessions").aggregate(pipeline).toArray();
+  }
+
+  /** Total de kilos levantados en sets completados (métrica global de admin). */
+  async aggregateTotalCompletedKilos() {
+    const db = await this.getDatabase();
+    return db
+      .collection("workout_sessions")
+      .aggregate([
+        { $unwind: "$exercises" },
+        { $unwind: "$exercises.sets" },
+        { $match: { "exercises.sets.completed": true } },
+        {
+          $group: {
+            _id: null,
+            totalKilos: {
+              $sum: { $multiply: ["$exercises.sets.weight", "$exercises.sets.reps"] },
+            },
+          },
+        },
+      ])
+      .toArray();
+  }
+
+  /**
+   * Métricas del roster de un coach: volumen y 1RM estimados por cliente
+   * en la ventana indicada, aceptando referencias por ObjectId o publicId.
+   */
+  async aggregateCoachRosterMetrics(
+    clients: Array<{ _id: ObjectId; publicId: string }>,
+    since: Date
+  ) {
+    const db = await this.getDatabase();
+    const clientObjectIds = clients.map((c) => c._id);
+    const clientPublicIds = clients.map((c) => c.publicId);
+    return db
+      .collection("workout_sessions")
+      .aggregate([
+        {
+          $match: {
+            $or: [
+              { clientId: { $in: clientObjectIds } },
+              { clientId: { $in: clientPublicIds } },
+              { userId: { $in: clientPublicIds } },
+            ],
+            startedAt: { $gte: since },
+          },
+        },
+        { $unwind: "$exercises" },
+        { $unwind: "$exercises.sets" },
+        { $match: { "exercises.sets.completed": true } },
+        {
+          $group: {
+            _id: {
+              $ifNull: ["$userId", { $toString: "$clientId" }],
+            },
+            totalVolume: {
+              $sum: { $multiply: ["$exercises.sets.weight", "$exercises.sets.reps"] },
+            },
+            bench1RM: {
+              $max: {
+                $cond: [
+                  {
+                    $or: [
+                      { $eq: ["$exercises.name", "Press de Banca"] },
+                      { $eq: ["$exercises.exerciseName", "Press de Banca"] },
+                    ],
+                  },
+                  {
+                    $multiply: [
+                      "$exercises.sets.weight",
+                      { $add: [1, { $divide: ["$exercises.sets.reps", 30] }] },
+                    ],
+                  },
+                  0,
+                ],
+              },
+            },
+            squat1RM: {
+              $max: {
+                $cond: [
+                  {
+                    $or: [
+                      { $eq: ["$exercises.name", "Sentadilla"] },
+                      { $eq: ["$exercises.exerciseName", "Sentadilla"] },
+                    ],
+                  },
+                  {
+                    $multiply: [
+                      "$exercises.sets.weight",
+                      { $add: [1, { $divide: ["$exercises.sets.reps", 30] }] },
+                    ],
+                  },
+                  0,
+                ],
+              },
+            },
+            deadlift1RM: {
+              $max: {
+                $cond: [
+                  {
+                    $or: [
+                      { $eq: ["$exercises.name", "Peso Muerto"] },
+                      { $eq: ["$exercises.exerciseName", "Peso Muerto"] },
+                    ],
+                  },
+                  {
+                    $multiply: [
+                      "$exercises.sets.weight",
+                      { $add: [1, { $divide: ["$exercises.sets.reps", 30] }] },
+                    ],
+                  },
+                  0,
+                ],
+              },
+            },
+          },
+        },
+      ])
+      .toArray();
+  }
+
+  /**
+   * Volumen total y conteo de sesiones de un atleta en un rango de fechas
+   * (métricas de entrenamiento del dashboard). Devuelve la fila agregada
+   * o `null` si no hay sesiones en el rango.
+   */
+  async aggregateSessionVolume(clientId: ObjectId, start: Date, end: Date) {
+    const db = await this.getDatabase();
+    const pipeline = [
+      { $match: { clientId, startedAt: { $gte: start, $lte: end } } },
+      {
+        $project: {
+          sessionVolume: {
+            $sum: {
+              $map: {
+                input: { $ifNull: ["$exercises", []] },
+                as: "ex",
+                in: {
+                  $sum: {
+                    $map: {
+                      input: { $ifNull: ["$$ex.sets", []] },
+                      as: "s",
+                      in: {
+                        $multiply: [
+                          { $ifNull: ["$$s.weight", 0] },
+                          { $ifNull: ["$$s.reps", 0] },
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          workoutsCompleted: { $sum: 1 },
+          totalVolumeKg: { $sum: "$sessionVolume" },
+        },
+      },
+    ];
+    const results = await db
+      .collection("workout_sessions")
+      .aggregate(pipeline)
+      .toArray();
+    return results.length ? results[0] : null;
+  }
 }
 
 export const WorkoutDAO = new WorkoutDAOImpl();

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
 import { ObjectId } from "mongodb";
 import { commentSchema } from "@/lib/schemas/comment.schema";
 
@@ -20,8 +20,6 @@ export async function POST(
       return NextResponse.json({ error: "Datos inválidos", details: parsed.error.format() }, { status: 400 });
     }
 
-    const db = await getDb();
-    
     const newComment = {
       _id: new ObjectId(),
       authorPublicId: session.sub,
@@ -30,20 +28,14 @@ export async function POST(
       createdAt: new Date(),
     };
 
-    // Agregar el comentario a la sesión. Intentamos primero por publicId.
-    const result = await db.collection("workout_sessions").updateOne(
-      { publicId: sessionId },
-      { $push: { comments: newComment } as any }
-    );
+    // Agregar el comentario a la sesión (vía DAO). Intentamos primero por publicId.
+    const matchedByPublicId = await WorkoutDAO.pushCommentByPublicId(sessionId, newComment);
 
-    if (result.matchedCount === 0) {
+    if (matchedByPublicId === 0) {
       // Fallback a ObjectId por si el frontend mandó el _id de Mongo
       if (ObjectId.isValid(sessionId)) {
-        const resultById = await db.collection("workout_sessions").updateOne(
-          { _id: new ObjectId(sessionId) },
-          { $push: { comments: newComment } as any }
-        );
-        if (resultById.matchedCount === 0) {
+        const matchedById = await WorkoutDAO.pushCommentByObjectId(new ObjectId(sessionId), newComment);
+        if (matchedById === 0) {
            return NextResponse.json({ error: "Sesión de entrenamiento no encontrada" }, { status: 404 });
         }
       } else {
@@ -67,13 +59,8 @@ export async function GET(
     if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 
     const { id: sessionId } = await params;
-    const db = await getDb();
-    
-    const query = ObjectId.isValid(sessionId) 
-      ? { $or: [{ publicId: sessionId }, { _id: new ObjectId(sessionId) }] }
-      : { publicId: sessionId };
 
-    const workoutSession = await db.collection("workout_sessions").findOne(query, { projection: { comments: 1 } });
+    const workoutSession = await WorkoutDAO.findSessionComments(sessionId);
 
     if (!workoutSession) {
       return NextResponse.json({ error: "Sesión no encontrada" }, { status: 404 });

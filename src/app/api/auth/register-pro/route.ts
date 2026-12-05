@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import argon2 from "argon2";
-import { getDb } from "@/lib/db/mongodb";
 import { registerProApiSchema } from "@/lib/schemas/user.schema";
+import { UserDAO } from "@/lib/dao/user.dao";
 import { generatePublicId } from "@/lib/utils/id";
 import { createSessionToken, COOKIE_NAME } from "@/lib/auth/session";
 import type { UserDocument, RegisterResponse, ApiErrorResponse } from "@/types/user";
@@ -33,14 +33,8 @@ export async function POST(request: Request) {
 
     const { email, password, role } = parsed.data;
 
-    const db = await getDb();
-    const usersCollection = db.collection<UserDocument>("users");
-
     const normalizedEmail = email.toLowerCase().trim();
-    const existing = await usersCollection.findOne(
-      { "email.normalized": normalizedEmail },
-      { projection: { _id: 1 } }
-    );
+    const existing = await UserDAO.existsByNormalizedEmail(normalizedEmail);
 
     if (existing) {
       return NextResponse.json<ApiErrorResponse>(
@@ -95,7 +89,7 @@ export async function POST(request: Request) {
       },
     };
 
-    await usersCollection.insertOne(userDocument as UserDocument);
+    await UserDAO.createUser(userDocument);
 
     const token = await createSessionToken(publicId, role as any);
 

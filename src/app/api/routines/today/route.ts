@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
 
 export async function GET() {
   try {
@@ -9,28 +10,21 @@ export async function GET() {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    const db = await getDb();
-
-    // 1. Resolver publicId → ObjectId del usuario
-    const user = await db.collection("users").findOne({ publicId: session.sub });
+    // 1. Resolver publicId → ObjectId del usuario (vía DAO)
+    const user = await UserDAO.findByPublicId(session.sub);
     if (!user) {
       return NextResponse.json({ routines: [] }, { status: 200 });
     }
 
     // 2. Buscar la asignación activa en program_assignments (ObjectId)
-    const activeAssignment = await db.collection("program_assignments").findOne({
-      clientId: user._id,
-      status: "ACTIVE",
-    });
+    const activeAssignment = await WorkoutDAO.getActiveAssignment(user._id);
 
     if (!activeAssignment) {
       return NextResponse.json({ routines: [] }, { status: 200 });
     }
 
     // 3. Obtener el programa maestro desde training_programs
-    const program = await db.collection("training_programs").findOne({
-      _id: activeAssignment.programVersionId,
-    });
+    const program = await WorkoutDAO.findProgramById(activeAssignment.programVersionId);
 
     if (!program) {
       return NextResponse.json({ routines: [] }, { status: 200 });

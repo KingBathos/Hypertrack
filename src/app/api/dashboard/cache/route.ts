@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
+import { NutritionDAO } from "@/lib/dao/nutrition.dao";
+import { DashboardDAO } from "@/lib/dao/dashboard.dao";
 import { dashboardQuerySchema } from "@/lib/schemas/dashboard.schema";
 import type {
-  DashboardCacheDocument,
   DashboardCachePublic,
   DashboardApiResponse,
   CachePeriod,
 } from "@/types/dashboard";
-import type { UserDocument } from "@/types/user";
 import type { ApiErrorResponse } from "@/types/user";
 
 // ──────────────────────────────────────────────────
@@ -59,57 +60,16 @@ const EMPTY_TRAINING = { workoutsCompleted: 0, totalVolumeKg: 0, adherencePercen
 /** Métricas de nutrición vacías */
 const EMPTY_NUTRITION = { averageCalories: 0, adherencePercentage: 0 };
 
-/** Calcula trainingMetrics via agregación */
+/** Calcula trainingMetrics via agregación (pipeline en WorkoutDAO) */
 async function computeTrainingMetrics(
-  db: Awaited<ReturnType<typeof getDb>>,
   clientId: import("mongodb").ObjectId,
   start: Date,
   end: Date,
   period: CachePeriod
 ) {
   try {
-    const col = db.collection("workout_sessions");
-    const pipeline = [
-      { $match: { clientId, startedAt: { $gte: start, $lte: end } } },
-      {
-        $project: {
-          sessionVolume: {
-            $sum: {
-              $map: {
-                input: { $ifNull: ["$exercises", []] },
-                as: "ex",
-                in: {
-                  $sum: {
-                    $map: {
-                      input: { $ifNull: ["$$ex.sets", []] },
-                      as: "s",
-                      in: {
-                        $multiply: [
-                          { $ifNull: ["$$s.weight", 0] },
-                          { $ifNull: ["$$s.reps", 0] },
-                        ],
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          workoutsCompleted: { $sum: 1 },
-          totalVolumeKg: { $sum: "$sessionVolume" },
-        },
-      },
-    ];
-
-    const results = await col.aggregate(pipeline).toArray();
-    if (!results.length) return EMPTY_TRAINING;
-
-    const data = results[0];
+    const data = await WorkoutDAO.aggregateSessionVolume(clientId, start, end);
+    if (!data) return EMPTY_TRAINING;
     const periodDays =
       period === "DAILY" ? 1
       : period === "WEEKLY" ? 7
@@ -135,30 +95,21 @@ async function computeTrainingMetrics(
   }
 }
 
-/** Calcula nutritionMetrics via agregación */
+/**
+ * Calcula nutritionMetrics via agregación (pipeline en NutritionDAO).
+ * CORRECCIÓN: la agregación histórica leía la colección `nutrition_logs`,
+ * que ninguna parte del sistema escribe; la colección real de registros
+ * es `meal_logs`, y es la que ahora se consulta vía DAO.
+ */
 async function computeNutritionMetrics(
-  db: Awaited<ReturnType<typeof getDb>>,
   clientId: import("mongodb").ObjectId,
   start: Date,
   end: Date,
   period: CachePeriod
 ) {
   try {
-    const col = db.collection("nutrition_logs");
-    const pipeline = [
-      { $match: { clientId, date: { $gte: start, $lte: end } } },
-      {
-        $group: {
-          _id: null,
-          daysLogged: { $sum: 1 },
-          avgCalories: { $avg: "$totalCalories" },
-        },
-      },
-    ];
-    const results = await col.aggregate(pipeline).toArray();
-    if (!results.length) return EMPTY_NUTRITION;
-
-    const data = results[0];
+    const data = await NutritionDAO.aggregateDailyNutritionMetrics(clientId, start, end);
+    if (!data) return EMPTY_NUTRITION;
     const periodDays =
       period === "DAILY" ? 1
       : period === "WEEKLY" ? 7
@@ -212,12 +163,8 @@ export async function GET(request: Request) {
 
     const { userId: userPublicId, period } = parsed.data;
 
-    const db = await getDb();
-
-    // Resolver publicId → ObjectId (_id) del usuario
-    const userDoc = await db
-      .collection<UserDocument>("users")
-      .findOne({ publicId: userPublicId }, { projection: { _id: 1 } });
+    // Resolver publicId → ObjectId (_id) del usuario (vía DAO)
+    const userDoc = await UserDAO.findByPublicId(userPublicId);
 
     if (!userDoc) {
       return NextResponse.json<ApiErrorResponse>(
@@ -230,13 +177,9 @@ export async function GET(request: Request) {
     }
 
     const clientId = userDoc._id;
-    const cacheCol = db.collection<DashboardCacheDocument>("dashboard_cache");
 
-    // Cache-first: buscar documento vigente (< 1h)
-    const cachedDoc = await cacheCol.findOne(
-      { clientId, period },
-      { sort: { calculatedAt: -1 } }
-    );
+    // Cache-first: buscar documento vigente (< 1h), vía DAO
+    const cachedDoc = await DashboardDAO.findLatestByClientAndPeriod(clientId, period);
 
     const isCacheValid =
       cachedDoc &&
@@ -261,28 +204,22 @@ export async function GET(request: Request) {
     const { start, end } = getPeriodRange(period);
 
     const [trainingMetrics, nutritionMetrics] = await Promise.all([
-      computeTrainingMetrics(db, clientId, start, end, period),
-      computeNutritionMetrics(db, clientId, start, end, period),
+      computeTrainingMetrics(clientId, start, end, period),
+      computeNutritionMetrics(clientId, start, end, period),
     ]);
 
     const calculatedAt = new Date();
 
-    // Upsert en dashboard_cache con campos del $jsonSchema
-    await cacheCol.updateOne(
-      { clientId, period },
-      {
-        $set: {
-          clientId,
-          period,
-          startDate: start,
-          endDate: end,
-          trainingMetrics,
-          nutritionMetrics,
-          calculatedAt,
-        },
-      },
-      { upsert: true }
-    );
+    // Upsert en dashboard_cache con campos del $jsonSchema (vía DAO)
+    await DashboardDAO.upsertCacheEntry({
+      clientId,
+      period,
+      startDate: start,
+      endDate: end,
+      trainingMetrics,
+      nutritionMetrics,
+      calculatedAt,
+    });
 
     const response: DashboardCachePublic = {
       period,

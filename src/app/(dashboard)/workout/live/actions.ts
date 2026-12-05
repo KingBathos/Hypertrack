@@ -1,7 +1,9 @@
 "use server";
 
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
+import { ProfileDAO } from "@/lib/dao/profile.dao";
 import { revalidatePath } from "next/cache";
 import crypto from "crypto";
 import { ObjectId, Int32 } from "mongodb";
@@ -18,10 +20,8 @@ export async function saveWorkoutSession(workoutData: any) {
     throw new Error("Acceso Denegado: No autenticado");
   }
 
-  // 2. Conectarse a MongoDB y obtener ObjectId
-  const db = await getDb();
-  const usersCol = db.collection("users");
-  const user = await usersCol.findOne({ publicId: session.sub });
+  // 2. Obtener el ObjectId del usuario (vía DAO)
+  const user = await UserDAO.findByPublicId(session.sub);
   if (!user) throw new Error("Usuario no encontrado en la base de datos");
 
   // 3. Calcular el Volumen Total e iterar rutinas
@@ -75,19 +75,15 @@ export async function saveWorkoutSession(workoutData: any) {
     }
   };
 
-  // 5. Insertar en MongoDB
-  await db.collection("workout_sessions").insertOne(newSession as any);
+  // 5. Insertar en MongoDB (vía DAO)
+  await WorkoutDAO.insertRawSession(newSession);
 
   // TAREA 2: GAMIFICACIÓN (SUBIR DE NIVEL)
-  // Hacemos updateOne en el perfil del usuario para incrementar su XP y Volumen de por vida
-  await db.collection("profiles").updateOne(
-    { userId: user._id },
-    { 
-      $inc: { 
-        lifetimeVolume: totalVolume, 
-        totalXp: Math.floor(totalVolume * 0.1) // 10% del volumen convertido en XP
-      } 
-    }
+  // Incrementamos en el perfil del usuario su XP y Volumen de por vida (vía DAO)
+  await ProfileDAO.incrementLifetimeVolumeAndXp(
+    user._id,
+    totalVolume,
+    Math.floor(totalVolume * 0.1) // 10% del volumen convertido en XP
   );
 
   // Purgar caché para que el Dashboard Central muestre los datos frescos

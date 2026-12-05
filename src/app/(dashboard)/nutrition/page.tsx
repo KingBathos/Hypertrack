@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { NutritionDAO } from "@/lib/dao/nutrition.dao";
 import { Logo } from "@/components/ui/logo";
 import { LogoutButton } from "@/components/ui/logout-button";
 import { NutritionOverview } from "@/components/nutrition/NutritionOverview";
 import { MealTracker } from "@/components/nutrition/MealTracker";
-import type { UserDocument } from "@/types/user";
-import type { NutritionPlanDocument, MealLogDocument, NutritionPlanPublic, MealLogPublic } from "@/types/nutrition";
+import type { NutritionPlanPublic, MealLogPublic } from "@/types/nutrition";
 
 export const metadata: Metadata = {
   title: "Nutrición | HyperTrack",
@@ -21,21 +21,15 @@ export default async function NutritionPage() {
     redirect("/login");
   }
 
-  const db = await getDb();
-  
-  // 1. Obtener usuario
-  const user = await db
-    .collection<UserDocument>("users")
-    .findOne({ publicId: session.sub }, { projection: { _id: 1 } });
+  // 1. Obtener usuario (vía DAO)
+  const user = await UserDAO.findByPublicId(session.sub);
 
   if (!user) {
     redirect("/login");
   }
 
   // 2. Obtener plan nutricional activo
-  const planDoc = await db
-    .collection<NutritionPlanDocument>("nutrition_plans")
-    .findOne({ clientId: user._id, status: "ACTIVE" });
+  const planDoc = await NutritionDAO.findActivePlanByClientId(user._id);
 
   let plan: NutritionPlanPublic | null = null;
   if (planDoc) {
@@ -55,15 +49,9 @@ export default async function NutritionPage() {
   const twoDaysAgo = new Date();
   twoDaysAgo.setUTCDate(twoDaysAgo.getUTCDate() - 2);
 
-  const logsCursor = db
-    .collection<MealLogDocument>("meal_logs")
-    .find({
-      userId: user._id,
-      date: { $gte: twoDaysAgo }
-    })
-    .sort({ date: -1 });
+  const recentLogs = await NutritionDAO.getRecentMealLogsByDate(user._id, twoDaysAgo);
 
-  const mealLogs: MealLogPublic[] = (await logsCursor.toArray()).map(log => ({
+  const mealLogs: MealLogPublic[] = recentLogs.map(log => ({
     publicId: log.publicId,
     date: log.date.toISOString(),
     mealType: log.mealType,

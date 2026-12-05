@@ -1,7 +1,8 @@
 "use server";
 
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { NutritionDAO } from "@/lib/dao/nutrition.dao";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import crypto from "crypto";
@@ -17,11 +18,8 @@ export async function setNutritionProtocol(clientIdStr: string, formData: FormDa
     throw new Error("Acceso Denegado: Se requiere rol NUTRITIONIST o ADMIN");
   }
 
-  const db = await getDb();
-  const usersCol = db.collection("users");
-  
-  // Buscar al cliente
-  const clientUser = await usersCol.findOne({ publicId: clientIdStr });
+  // Buscar al cliente (vía DAO)
+  const clientUser = await UserDAO.findByPublicId(clientIdStr);
   if (!clientUser) throw new Error("Cliente no encontrado");
 
   // Parsear macros
@@ -31,14 +29,11 @@ export async function setNutritionProtocol(clientIdStr: string, formData: FormDa
   const fats = Number(formData.get("fats")) || 0;
   const now = new Date();
 
-  const nutritionistUser = await usersCol.findOne({ publicId: session.sub });
+  const nutritionistUser = await UserDAO.findByPublicId(session.sub);
   const nutritionistId = nutritionistUser?._id || null;
 
-  // Inactivar planes anteriores de este cliente
-  await db.collection("nutrition_plans").updateMany(
-    { clientId: clientUser._id, status: "ACTIVE" },
-    { $set: { status: "ARCHIVED", "audit.updatedAt": now } }
-  );
+  // Inactivar planes anteriores de este cliente (vía DAO)
+  await NutritionDAO.archiveActivePlans(clientUser._id, now);
 
   const newPlan = {
     publicId: generateId("npl"),
@@ -59,7 +54,7 @@ export async function setNutritionProtocol(clientIdStr: string, formData: FormDa
     }
   };
 
-  await db.collection("nutrition_plans").insertOne(newPlan as any);
+  await NutritionDAO.insertPlanDocument(newPlan);
 
   // Registrar auditoría de seguridad
   await logSecurityAction(session.sub, "UPDATE_NUTRITION", clientUser._id, {

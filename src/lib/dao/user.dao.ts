@@ -148,6 +148,60 @@ class UserDAOImpl extends BaseDAO<UserDocument> {
   }
 
   /**
+   * Busca un usuario por email normalizado proyectando solo los campos que
+   * el flujo de autenticación necesita (credenciales, rol y estado de cuenta).
+   */
+  async findAuthByNormalizedEmail(email: string): Promise<UserDocument | null> {
+    if (!email) return null;
+    const normalized = email.trim().toLowerCase();
+    const coll = await this.getCollection();
+    return coll.findOne(
+      { "email.normalized": normalized },
+      { projection: { publicId: 1, role: 1, authentication: 1, account: 1, _id: 1 } }
+    );
+  }
+
+  /**
+   * Verifica si ya existe un usuario con el email normalizado dado.
+   */
+  async existsByNormalizedEmail(email: string): Promise<boolean> {
+    if (!email) return false;
+    const normalized = email.trim().toLowerCase();
+    const coll = await this.getCollection();
+    const existing = await coll.findOne(
+      { "email.normalized": normalized },
+      { projection: { _id: 1 } }
+    );
+    return existing !== null;
+  }
+
+  /**
+   * Inserta un nuevo documento de usuario y devuelve su ObjectId generado.
+   */
+  async createUser(userDocument: Omit<UserDocument, "_id">): Promise<ObjectId> {
+    const coll = await this.getCollection();
+    const result = await coll.insertOne(userDocument as UserDocument);
+    return result.insertedId;
+  }
+
+  /**
+   * Cuenta los usuarios con un rol determinado (métricas de administración).
+   */
+  async countByRole(role: UserDocument["role"]): Promise<number> {
+    const coll = await this.getCollection();
+    return coll.countDocuments({ role });
+  }
+
+  /**
+   * Obtiene todos los usuarios ordenados por fecha de creación descendente
+   * (tabla de gestión del centro de comando de administración).
+   */
+  async findAllSortedByCreatedAt(): Promise<UserDocument[]> {
+    const coll = await this.getCollection();
+    return coll.find({}).sort({ "audit.createdAt": -1 }).toArray();
+  }
+
+  /**
    * Registra un nuevo intento fallido de login y bloquea la cuenta si excede el umbral.
    */
   async incrementFailedLoginAttempts(publicId: string, maxAttempts: number = 5): Promise<void> {

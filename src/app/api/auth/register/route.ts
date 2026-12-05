@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import argon2 from "argon2";
-import { getDb } from "@/lib/db/mongodb";
 import { registerApiSchema } from "@/lib/schemas/user.schema";
+import { UserDAO } from "@/lib/dao/user.dao";
 import { generatePublicId } from "@/lib/utils/id";
 import { createSessionToken, COOKIE_NAME } from "@/lib/auth/session";
 import type { UserDocument, RegisterResponse, ApiErrorResponse } from "@/types/user";
@@ -35,16 +35,9 @@ export async function POST(request: Request) {
 
     const { email, password } = parsed.data;
 
-    // 2. Conectar
-    const db = await getDb();
-    const usersCollection = db.collection<UserDocument>("users");
-
-    // 3. Unicidad por email normalizado (lowercase)
+    // 2. Unicidad por email normalizado (lowercase), vía DAO
     const normalizedEmail = email.toLowerCase().trim();
-    const existing = await usersCollection.findOne(
-      { "email.normalized": normalizedEmail },
-      { projection: { _id: 1 } }
-    );
+    const existing = await UserDAO.existsByNormalizedEmail(normalizedEmail);
 
     if (existing) {
       return NextResponse.json<ApiErrorResponse>(
@@ -102,8 +95,8 @@ export async function POST(request: Request) {
       },
     };
 
-    // 7. Insertar
-    await usersCollection.insertOne(userDocument as UserDocument);
+    // 7. Insertar (vía DAO)
+    await UserDAO.createUser(userDocument);
 
     // 8. Generar token de sesión y setear cookie (UX: pasar directamente al onboarding)
     const token = await createSessionToken(publicId, "USER");

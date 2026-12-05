@@ -110,6 +110,48 @@ class ProfileDAOImpl extends BaseDAO<any> {
     return db.collection("body_measurements").insertOne(doc);
   }
 
+  /**
+   * Suma volumen de por vida y XP al perfil del usuario (gamificación
+   * al registrar una sesión). No crea el perfil si no existe.
+   */
+  async incrementLifetimeVolumeAndXp(userId: ObjectId, volume: number, xp: number) {
+    const db = await this.getDatabase();
+    return db.collection("profiles").updateOne(
+      { userId },
+      {
+        $inc: {
+          lifetimeVolume: volume,
+          totalXp: xp,
+        },
+      }
+    );
+  }
+
+  /**
+   * Última medición que incluye circunferencias corporales
+   * (expediente del atleta en el portal del nutricionista).
+   */
+  async findLatestMeasurementWithCircumferences(userId: ObjectId) {
+    const db = await this.getDatabase();
+    return db.collection("body_measurements").findOne(
+      { userId, circumferences: { $exists: true } },
+      { sort: { date: -1 } }
+    );
+  }
+
+  /**
+   * Historial completo de mediciones del usuario en orden cronológico
+   * ascendente (serie de evolución de peso).
+   */
+  async getMeasurementHistoryByUserId(userId: ObjectId) {
+    const db = await this.getDatabase();
+    return db
+      .collection("body_measurements")
+      .find({ userId })
+      .sort({ date: 1 })
+      .toArray();
+  }
+
   async getLatestMeasurements(userId: ObjectId, limit: number = 10) {
     const db = await this.getDatabase();
     return db

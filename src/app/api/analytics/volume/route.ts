@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
-import type { UserDocument } from "@/types/user";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
 
 // ──────────────────────────────────────────────────
 // GET /api/analytics/volume — Volumen de carga por día
@@ -22,11 +22,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    // 2. Resolver userId
-    const db = await getDb();
-    const user = await db
-      .collection<UserDocument>("users")
-      .findOne({ publicId: session.sub }, { projection: { _id: 1 } });
+    // 2. Resolver userId (vía DAO)
+    const user = await UserDAO.findByPublicId(session.sub);
 
     if (!user) {
       return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
@@ -36,58 +33,8 @@ export async function GET(request: NextRequest) {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 30);
 
-    // 4. Aggregation Pipeline
-    const pipeline = [
-      // Filtrar por usuario y rango de fechas
-      {
-        $match: {
-          clientId: user._id,
-          startedAt: { $gte: thirtyDaysAgo },
-        },
-      },
-      // Descomponer exercises
-      { $unwind: "$exercises" },
-      // Descomponer sets
-      { $unwind: "$exercises.sets" },
-      // Calcular volumen por set y proyectar la fecha truncada
-      {
-        $project: {
-          date: {
-            $dateToString: { format: "%Y-%m-%d", date: "$startedAt" },
-          },
-          volume: {
-            $multiply: [
-              "$exercises.sets.weight",
-              "$exercises.sets.reps",
-            ],
-          },
-        },
-      },
-      // Agrupar por día → sumar volumen total
-      {
-        $group: {
-          _id: "$date",
-          totalVolume: { $sum: "$volume" },
-          totalSets: { $sum: 1 },
-        },
-      },
-      // Ordenar cronológicamente
-      { $sort: { _id: 1 as const } },
-      // Reformatear la salida
-      {
-        $project: {
-          _id: 0,
-          date: "$_id",
-          volume: { $round: ["$totalVolume", 0] },
-          sets: "$totalSets",
-        },
-      },
-    ];
-
-    const volumeData = await db
-      .collection("workout_sessions")
-      .aggregate(pipeline)
-      .toArray();
+    // 4. Volumen por día (pipeline encapsulado en el DAO)
+    const volumeData = await WorkoutDAO.aggregateDailyVolume(user._id, thirtyDaysAgo);
 
     return NextResponse.json({
       success: true,

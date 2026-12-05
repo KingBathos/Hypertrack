@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
 import { createLogger } from "@/lib/logger";
 
 // ──────────────────────────────────────────────────
@@ -21,9 +21,8 @@ export async function GET() {
   let dbError: string | undefined;
 
   try {
-    const db = await getDb();
     const pingStart = performance.now();
-    await db.command({ ping: 1 });
+    await UserDAO.pingDatabase();
     dbLatencyMs = Math.round(performance.now() - pingStart);
   } catch (error) {
     dbStatus = "error";

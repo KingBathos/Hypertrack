@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { NutritionDAO } from "@/lib/dao/nutrition.dao";
 import { generatePublicId } from "@/lib/utils/id";
 import { mealLogSchema } from "@/lib/schemas/nutrition.schema";
-import type { UserDocument } from "@/types/user";
 import type { MealLogDocument } from "@/types/nutrition";
 
 // ──────────────────────────────────────────────────
@@ -31,11 +31,8 @@ export async function POST(request: NextRequest) {
     
     const data = result.data;
 
-    // 3. Obtener conexión a BD y resolver el userId (ObjectId)
-    const db = await getDb();
-    const user = await db
-      .collection<UserDocument>("users")
-      .findOne({ publicId: session.sub }, { projection: { _id: 1 } });
+    // 3. Resolver el userId (ObjectId) vía DAO
+    const user = await UserDAO.findByPublicId(session.sub);
 
     if (!user) {
       return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
@@ -59,8 +56,8 @@ export async function POST(request: NextRequest) {
       },
     };
 
-    // 5. Insertar en MongoDB
-    await db.collection<MealLogDocument>("meal_logs").insertOne(newMealLog);
+    // 5. Insertar en MongoDB (vía DAO)
+    await NutritionDAO.insertMealLogDocument(newMealLog);
 
     // 6. Retornar éxito
     return NextResponse.json({

@@ -1,4 +1,5 @@
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
 import { assignProgramToClient } from "@/actions/workout";
 import { getSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
@@ -28,11 +29,14 @@ export default async function AssignProgramPage({ params }: { params: Promise<{ 
   if (!session || (session.role !== "COACH" && session.role !== "ADMIN")) redirect("/dashboard");
 
   const resolvedParams = await params;
-  const db = await getDb();
-  
-  // Obtener coach y cliente
-  const coach = await db.collection("users").findOne({ publicId: session.sub });
-  const client = await db.collection("users").findOne({ publicId: resolvedParams.clientId });
+
+  // Obtener coach y cliente (vía DAO)
+  const coach = await UserDAO.findByPublicId(session.sub);
+  const client = await UserDAO.findByPublicId(resolvedParams.clientId);
+  // Nombre visible: campo legado `name` si existe; si no, el prefijo del email
+  const clientDisplayName =
+    (client as { name?: string } | null)?.name ||
+    client?.email.value.split("@")[0];
   if (!coach || !client) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-16 text-center">
@@ -46,45 +50,22 @@ export default async function AssignProgramPage({ params }: { params: Promise<{ 
   }
 
   // 1. Programas creados por este coach para asignar
-  const programs = await db.collection("training_programs").find({ authorId: coach._id }).toArray();
+  const programs = await WorkoutDAO.findProgramsByAuthorUnsorted(coach._id);
 
   // 2. Programa activo actual del cliente
-  const activeAssignment = await db.collection("program_assignments").findOne({
-    clientId: client._id,
-    status: "ACTIVE"
-  });
+  const activeAssignment = await WorkoutDAO.getActiveAssignment(client._id);
 
   let activeProgram = null;
   if (activeAssignment?.programVersionId) {
-    activeProgram = await db.collection("training_programs").findOne({
-      _id: activeAssignment.programVersionId
-    });
+    activeProgram = await WorkoutDAO.findProgramById(activeAssignment.programVersionId);
   }
 
   // 3. Historial de entrenamientos del atleta (relacionado al usuario por client._id y publicId)
   // Al cambiar de entrenador, el nuevo entrenador tiene acceso a todas las sesiones históricas
-  const workoutSessionsCol = db.collection("workout_sessions");
-  const allWorkouts = await workoutSessionsCol
-    .find({
-      $or: [
-        { clientId: client._id },
-        { userId: client.publicId },
-        { clientId: client.publicId }
-      ]
-    })
-    .sort({ startedAt: -1, finishedAt: -1 })
-    .toArray();
+  const allWorkouts = await WorkoutDAO.getSessionsByIdentity(client._id, client.publicId);
 
   // 4. Personal Records (PRs) del usuario
-  const prs = await db.collection("personal_records")
-    .find({
-      $or: [
-        { clientId: client._id },
-        { userId: client.publicId }
-      ]
-    })
-    .sort({ dateAchieved: -1 })
-    .toArray();
+  const prs = await WorkoutDAO.getPersonalRecordsByIdentity(client._id, client.publicId);
 
   // 5. Procesamiento de telemetría y métricas acumuladas
   let totalLifetimeVolume = 0;
@@ -161,7 +142,7 @@ export default async function AssignProgramPage({ params }: { params: Promise<{ 
             </div>
           </div>
           <h1 className="text-4xl md:text-6xl font-heading font-black text-white uppercase tracking-tighter">
-            {client.name || client.email.value.split('@')[0]}
+            {clientDisplayName}
           </h1>
           <p className="mt-1 text-sm text-zinc-400 font-mono">
             {client.email.value}
@@ -503,7 +484,7 @@ export default async function AssignProgramPage({ params }: { params: Promise<{ 
                 type="submit"
                 className="brutalist-button w-full text-center p-5 text-xl hover:bg-white hover:text-black transition-colors"
               >
-                ASIGNAR PROGRAMA A {client.name || client.email.value.split('@')[0]}
+                ASIGNAR PROGRAMA A {clientDisplayName}
               </button>
             </form>
           </div>

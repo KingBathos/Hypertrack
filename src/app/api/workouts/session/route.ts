@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
 import { workoutSessionApiSchema } from "@/lib/schemas/workout.schema";
 import { generatePublicId } from "@/lib/utils/id";
 import { calculateAndMarkPRs } from "@/lib/utils/pr-calculator";
 import type { WorkoutSessionDocument, WorkoutSessionResponse } from "@/types/workout";
-import type { UserDocument, ApiErrorResponse } from "@/types/user";
+import type { ApiErrorResponse } from "@/types/user";
 
 // ──────────────────────────────────────────────────
 // POST /api/workouts/session
@@ -36,15 +37,8 @@ export async function POST(request: Request) {
 
     const { userId: userPublicId, type, name, exercises, notes, startedAt, finishedAt } = parsed.data;
 
-    // 2. Conectar
-    const db = await getDb();
-    const usersCollection = db.collection<UserDocument>("users");
-
-    // 3. Resolver publicId → ObjectId del usuario
-    const userDoc = await usersCollection.findOne(
-      { publicId: userPublicId },
-      { projection: { _id: 1 } }
-    );
+    // 2. Resolver publicId → ObjectId del usuario (vía DAO)
+    const userDoc = await UserDAO.findByPublicId(userPublicId);
 
     if (!userDoc) {
       return NextResponse.json<ApiErrorResponse>(
@@ -72,7 +66,7 @@ export async function POST(request: Request) {
     }
 
     // 6. Calcular PRs y generar publicId
-    const { enrichedExercises, prsBroken } = await calculateAndMarkPRs(db, userDoc._id, exercises);
+    const { enrichedExercises, prsBroken } = await calculateAndMarkPRs(userDoc._id, exercises);
     const publicId = generatePublicId("wks");
 
     // 7. Construir documento según estructura esperada por dashboard_cache
@@ -114,9 +108,8 @@ export async function POST(request: Request) {
       },
     };
 
-    // 8. Insertar
-    const sessionsCollection = db.collection<WorkoutSessionDocument>("workout_sessions");
-    await sessionsCollection.insertOne(sessionDocument as WorkoutSessionDocument);
+    // 8. Insertar (vía DAO)
+    await WorkoutDAO.insertRawSession(sessionDocument);
 
     // 9. Respuesta (sin ObjectIds)
     return NextResponse.json<WorkoutSessionResponse>(

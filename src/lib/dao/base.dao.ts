@@ -32,6 +32,15 @@ export abstract class BaseDAO<T extends Document> {
   }
 
   /**
+   * Verifica la conectividad con MongoDB ejecutando el comando `ping`.
+   * Lo usa el endpoint de salud para no acceder a la base fuera del DAO.
+   */
+  public async pingDatabase(): Promise<void> {
+    const db = await this.getDatabase();
+    await db.command({ ping: 1 });
+  }
+
+  /**
    * Conversión segura de string o ObjectId a ObjectId válido de MongoDB.
    * Retorna null si la cadena no cumple el formato BSON ObjectId de 24 caracteres hex.
    */

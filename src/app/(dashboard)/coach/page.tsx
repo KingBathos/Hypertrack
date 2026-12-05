@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getDb } from "@/lib/db/mongodb";
+import { UserDAO } from "@/lib/dao/user.dao";
+import { WorkoutDAO } from "@/lib/dao/workout.dao";
 import { getSession } from "@/lib/auth/session";
-import type { UserDocument } from "@/types/user";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
@@ -36,15 +36,8 @@ export default async function CoachDashboard() {
     redirect("/dashboard");
   }
 
-  // Conexión a la base de datos real
-  const db = await getDb();
-  
-  // Buscar SOLAMENTE a los usuarios asignados a este coach
-  const usersCollection = db.collection<UserDocument>("users");
-  const rawClients = await usersCollection.find({ 
-    role: "USER",
-    coachId: session.sub
-  }).toArray();
+  // Buscar SOLAMENTE a los usuarios asignados a este coach (vía DAO)
+  const rawClients = await UserDAO.findAthletesByCoachPublicId(session.sub);
 
   // Mapear _id a string para evitar errores de serialización en Server Components
   const clients = rawClients.map((client) => ({
@@ -56,60 +49,8 @@ export default async function CoachDashboard() {
   const fourWeeksAgo = new Date();
   fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
 
-  const workoutsCol = db.collection("workout_sessions");
-  const metricsRaw = await workoutsCol.aggregate([
-    { 
-      $match: { 
-        $or: [
-          { clientId: { $in: rawClients.map(c => c._id) } },
-          { clientId: { $in: clients.map(c => c.publicId) } },
-          { userId: { $in: clients.map(c => c.publicId) } }
-        ],
-        startedAt: { $gte: fourWeeksAgo } 
-      } 
-    },
-    { $unwind: "$exercises" },
-    { $unwind: "$exercises.sets" },
-    { $match: { "exercises.sets.completed": true } },
-    { 
-      $group: { 
-        _id: {
-          $ifNull: [
-            "$userId",
-            { $toString: "$clientId" }
-          ]
-        },
-        totalVolume: { $sum: { $multiply: ["$exercises.sets.weight", "$exercises.sets.reps"] } },
-        bench1RM: { 
-          $max: {
-            $cond: [
-              { $or: [{ $eq: ["$exercises.name", "Press de Banca"] }, { $eq: ["$exercises.exerciseName", "Press de Banca"] }] },
-              { $multiply: ["$exercises.sets.weight", { $add: [1, { $divide: ["$exercises.sets.reps", 30] }] }] },
-              0
-            ]
-          }
-        },
-        squat1RM: { 
-          $max: {
-            $cond: [
-              { $or: [{ $eq: ["$exercises.name", "Sentadilla"] }, { $eq: ["$exercises.exerciseName", "Sentadilla"] }] },
-              { $multiply: ["$exercises.sets.weight", { $add: [1, { $divide: ["$exercises.sets.reps", 30] }] }] },
-              0
-            ]
-          }
-        },
-        deadlift1RM: { 
-          $max: {
-            $cond: [
-              { $or: [{ $eq: ["$exercises.name", "Peso Muerto"] }, { $eq: ["$exercises.exerciseName", "Peso Muerto"] }] },
-              { $multiply: ["$exercises.sets.weight", { $add: [1, { $divide: ["$exercises.sets.reps", 30] }] }] },
-              0
-            ]
-          }
-        }
-      }
-    }
-  ]).toArray();
+  // Métricas del roster (pipeline encapsulado en WorkoutDAO)
+  const metricsRaw = await WorkoutDAO.aggregateCoachRosterMetrics(rawClients, fourWeeksAgo);
 
   const metricsByClient = metricsRaw.reduce((acc, curr) => {
     acc[curr._id] = curr;

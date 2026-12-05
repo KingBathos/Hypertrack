@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import argon2 from "argon2";
-import { getDb } from "@/lib/db/mongodb";
 import { loginApiSchema } from "@/lib/schemas/user.schema";
 import { createSessionToken, COOKIE_NAME } from "@/lib/auth/session";
 import { UserDAO } from "@/lib/dao/user.dao";
 import { createLogger } from "@/lib/logger";
-import type { UserDocument, LoginResponse, ApiErrorResponse } from "@/types/user";
+import type { LoginResponse, ApiErrorResponse } from "@/types/user";
 
 const log = createLogger("api:auth:login");
 
@@ -34,16 +33,9 @@ export async function POST(request: Request) {
 
     const { email, password } = parsed.data;
 
-    // 2. Conectar a MongoDB
-    const db = await getDb();
-    const usersCollection = db.collection<UserDocument>("users");
-
-    // 3. Buscar usuario por email normalizado
+    // 2. Buscar usuario por email normalizado (vía DAO)
     const normalizedEmail = email.toLowerCase().trim();
-    const user = await usersCollection.findOne(
-      { "email.normalized": normalizedEmail },
-      { projection: { publicId: 1, role: 1, authentication: 1, account: 1, _id: 1 } }
-    );
+    const user = await UserDAO.findAuthByNormalizedEmail(normalizedEmail);
 
     // Respuesta genérica — no revelar si el email existe o no
     const INVALID_CREDENTIALS: ApiErrorResponse = {
