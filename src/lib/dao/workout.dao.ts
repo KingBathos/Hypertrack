@@ -272,7 +272,12 @@ class WorkoutDAOImpl extends BaseDAO<any> {
     workoutSessionId: ObjectId;
   }) {
     const db = await this.getDatabase();
-    const estimated1RM = calculateEpley1RM(prDoc.maxWeight, prDoc.maxWeightReps);
+    // Guarda en la frontera de persistencia: maxWeight y maxWeightReps se
+    // guardan SIEMPRE como números, venga el llamador que venga (un payload
+    // de cliente sin validar llegó a guardar el peso como texto, ej. "11").
+    const maxWeight = Number(prDoc.maxWeight);
+    const maxWeightReps = Number(prDoc.maxWeightReps);
+    const estimated1RM = calculateEpley1RM(maxWeight, maxWeightReps);
     const now = new Date();
 
     return db.collection("personal_records").updateOne(
@@ -285,8 +290,8 @@ class WorkoutDAOImpl extends BaseDAO<any> {
           clientId: prDoc.clientId,
           exerciseId: prDoc.exerciseId,
           exerciseName: prDoc.exerciseName,
-          maxWeight: prDoc.maxWeight,
-          maxWeightReps: prDoc.maxWeightReps,
+          maxWeight,
+          maxWeightReps,
           maxWeightUnit: prDoc.maxWeightUnit,
           estimated1RM,
           dateAchieved: now,

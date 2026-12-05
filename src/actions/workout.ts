@@ -204,9 +204,16 @@ export async function logWorkoutSession(data: {
       const set = ex.sets[sIdx];
       if (set.isWarmup || set.isDropSet) continue;
 
-      const weightInKg = set.unit === "LBS" ? set.weight * 0.453592 : set.weight;
+      // Guarda de tipos: el payload viene del cliente y puede traer el
+      // peso o las reps como texto ("11"); se normalizan a número antes
+      // de cualquier cálculo o persistencia.
+      const numericWeight = Number(set.weight);
+      const numericReps = Number(set.reps);
+      if (!Number.isFinite(numericWeight)) continue;
 
-      if (weightInKg > maxWeightKg || (weightInKg === maxWeightKg && bestSet && set.reps > bestSet.reps)) {
+      const weightInKg = set.unit === "LBS" ? numericWeight * 0.453592 : numericWeight;
+
+      if (weightInKg > maxWeightKg || (weightInKg === maxWeightKg && bestSet && numericReps > Number(bestSet.reps))) {
         maxWeightKg = weightInKg;
         bestSet = set;
       }
@@ -236,8 +243,8 @@ export async function logWorkoutSession(data: {
           clientId: user._id,
           exerciseId: ex.exerciseId || trackingId,
           exerciseName: ex.exerciseName,
-          maxWeight: bestSet.weight,
-          maxWeightReps: bestSet.reps,
+          maxWeight: Number(bestSet.weight),
+          maxWeightReps: Number(bestSet.reps),
           maxWeightUnit: bestSet.unit,
           workoutSessionId: insertedSession._id,
         });

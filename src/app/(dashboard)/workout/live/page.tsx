@@ -136,7 +136,14 @@ export default function LiveWorkoutPage() {
           finishedAt: new Date().toISOString(),
           exercises: data.exercises.map((e: any) => ({
             exerciseName: e.exerciseName,
-            sets: e.sets
+            // Los inputs del formulario entregan strings: se convierten a
+            // número aquí, igual que hace WorkoutTracker, para que el peso
+            // y las reps nunca viajen (ni se guarden) como texto.
+            sets: e.sets.map((s: any) => ({
+              ...s,
+              weight: parseFloat(s.weight) || 0,
+              reps: parseInt(s.reps) || 0,
+            }))
           }))
         };
         
