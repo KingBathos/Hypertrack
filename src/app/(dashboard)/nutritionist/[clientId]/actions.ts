@@ -1,8 +1,8 @@
 "use server";
 
 import { getSession } from "@/lib/auth/session";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { NutritionDAO } from "@/lib/dao/nutrition.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { NutritionDAO } from "@/lib/dao/repositories";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import crypto from "crypto";

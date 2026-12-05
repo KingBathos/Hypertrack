@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { WorkoutDAO } from "@/lib/dao/workout.dao";
-import { NutritionDAO } from "@/lib/dao/nutrition.dao";
-import { AuditDAO } from "@/lib/dao/audit.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { WorkoutDAO } from "@/lib/dao/repositories";
+import { NutritionDAO } from "@/lib/dao/repositories";
+import { AuditDAO } from "@/lib/dao/repositories";
 import { getSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
 import { updateUserRole } from "@/actions/admin";

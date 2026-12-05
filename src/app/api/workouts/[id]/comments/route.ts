@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { WorkoutDAO } from "@/lib/dao/workout.dao";
+import { WorkoutDAO } from "@/lib/dao/repositories";
 import { ObjectId } from "mongodb";
 import { commentSchema } from "@/lib/schemas/comment.schema";
 

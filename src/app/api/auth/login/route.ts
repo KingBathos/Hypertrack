@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import argon2 from "argon2";
 import { loginApiSchema } from "@/lib/schemas/user.schema";
 import { createSessionToken, COOKIE_NAME } from "@/lib/auth/session";
-import { UserDAO } from "@/lib/dao/user.dao";
+import { UserDAO } from "@/lib/dao/repositories";
 import { createLogger } from "@/lib/logger";
 import type { LoginResponse, ApiErrorResponse } from "@/types/user";
 

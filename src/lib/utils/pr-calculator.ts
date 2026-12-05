@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import { WorkoutDAO } from "../dao/workout.dao";
+import { WorkoutDAO } from "../dao/repositories";
 
 export async function calculateAndMarkPRs(userId: ObjectId, exercises: any[]) {
   const enrichedExercises = [];

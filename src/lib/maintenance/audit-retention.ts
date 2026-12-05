@@ -14,7 +14,7 @@
  *    que implementa la misma regla de forma autónoma.
  */
 
-import { AuditDAO } from "@/lib/dao/audit.dao";
+import { AuditDAO } from "@/lib/dao/repositories";
 import { createLogger } from "@/lib/logger";
 
 const log = createLogger("maintenance:audit-retention");

@@ -1,6 +1,6 @@
 import { getSession } from "@/lib/auth/session";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { WorkoutDAO } from "@/lib/dao/workout.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { WorkoutDAO } from "@/lib/dao/repositories";
 import { redirect } from "next/navigation";
 import MuscleHeatmap from "@/components/telemetry/MuscleHeatmap";
 import { SessionComments } from "@/components/workout/SessionComments";

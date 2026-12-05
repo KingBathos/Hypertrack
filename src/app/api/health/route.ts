@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { UserDAO } from "@/lib/dao/user.dao";
+import { UserDAO } from "@/lib/dao/repositories";
 import { createLogger } from "@/lib/logger";
 
 // ──────────────────────────────────────────────────

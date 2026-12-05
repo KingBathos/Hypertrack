@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import { WorkoutDAO } from "../dao/workout.dao";
+import { WorkoutDAO } from "../dao/repositories";
 
 export async function applyAutoProgression(userId: string, routines: any[]) {
   // El objetivo es analizar las rutinas que tocan hoy e inyectar sugerencias inteligentes

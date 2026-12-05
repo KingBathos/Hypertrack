@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { WorkoutDAO } from "@/lib/dao/workout.dao";
+import { WorkoutDAO } from "@/lib/dao/repositories";
 import { workoutProgramSchema } from "@/lib/schemas/routine.schema";
 
 export async function GET() {

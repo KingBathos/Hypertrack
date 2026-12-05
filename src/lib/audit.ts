@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import { AuditDAO } from "./dao/audit.dao";
+import { AuditDAO } from "./dao/repositories";
 
 export async function logSecurityAction(
   actorId: ObjectId | string,

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { ProfileDAO } from "@/lib/dao/profile.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { ProfileDAO } from "@/lib/dao/repositories";
 import { profileApiSchema } from "@/lib/schemas/profile.schema";
 import { generatePublicId } from "@/lib/utils/id";
 import type { ProfileDocument, ProfileResponse } from "@/types/profile";

@@ -9,6 +9,7 @@
 
 import { ObjectId } from "mongodb";
 import { BaseDAO } from "./base.dao";
+import type { INutritionRepository } from "./contracts/nutrition.repository";
 import type { NutritionPlanDocument, MealLogDocument } from "../../types/nutrition";
 
 export interface LogMealDTO {
@@ -32,7 +33,7 @@ export interface CreateNutritionPlanDTO {
   fatsGrams: number;
 }
 
-class NutritionDAOImpl extends BaseDAO<any> {
+export class NutritionDAOImpl extends BaseDAO<any> implements INutritionRepository {
   constructor() {
     super("nutrition_plans");
   }
@@ -296,5 +297,3 @@ class NutritionDAOImpl extends BaseDAO<any> {
     return results.length ? results[0] : null;
   }
 }
-
-export const NutritionDAO = new NutritionDAOImpl();

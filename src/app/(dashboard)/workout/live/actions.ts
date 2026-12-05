@@ -1,9 +1,9 @@
 "use server";
 
 import { getSession } from "@/lib/auth/session";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { WorkoutDAO } from "@/lib/dao/workout.dao";
-import { ProfileDAO } from "@/lib/dao/profile.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { WorkoutDAO } from "@/lib/dao/repositories";
+import { ProfileDAO } from "@/lib/dao/repositories";
 import { revalidatePath } from "next/cache";
 import crypto from "crypto";
 import { ObjectId, Int32 } from "mongodb";

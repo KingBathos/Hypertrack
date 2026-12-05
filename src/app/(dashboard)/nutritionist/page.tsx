@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { NutritionDAO } from "@/lib/dao/nutrition.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { NutritionDAO } from "@/lib/dao/repositories";
 import { getSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
 import Link from "next/link";

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { WorkoutDAO } from "@/lib/dao/workout.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { WorkoutDAO } from "@/lib/dao/repositories";
 import { workoutSessionApiSchema } from "@/lib/schemas/workout.schema";
 import { generatePublicId } from "@/lib/utils/id";
 import { calculateAndMarkPRs } from "@/lib/utils/pr-calculator";

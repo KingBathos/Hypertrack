@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { WorkoutDAO } from "@/lib/dao/workout.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { WorkoutDAO } from "@/lib/dao/repositories";
 
 export async function GET(request: Request) {
   try {

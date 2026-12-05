@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getSession } from "@/lib/auth/session";
-import { UserDAO } from "@/lib/dao/user.dao";
+import { UserDAO } from "@/lib/dao/repositories";
 import { linkProfessional } from "@/actions/profile";
 
 export const metadata: Metadata = {

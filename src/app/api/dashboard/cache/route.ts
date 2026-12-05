@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { WorkoutDAO } from "@/lib/dao/workout.dao";
-import { NutritionDAO } from "@/lib/dao/nutrition.dao";
-import { DashboardDAO } from "@/lib/dao/dashboard.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { WorkoutDAO } from "@/lib/dao/repositories";
+import { NutritionDAO } from "@/lib/dao/repositories";
+import { DashboardDAO } from "@/lib/dao/repositories";
 import { dashboardQuerySchema } from "@/lib/schemas/dashboard.schema";
 import type {
   DashboardCachePublic,

@@ -3,8 +3,8 @@
 import { generatePublicId } from "@/lib/utils/id";
 import { redirect } from "next/navigation";
 import type { ProfileDocument } from "@/types/profile";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { ProfileDAO } from "@/lib/dao/profile.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { ProfileDAO } from "@/lib/dao/repositories";
 
 export async function saveOnboardingProfile(data: any, userId: string) {
   const userDoc = await UserDAO.findByPublicId(userId);

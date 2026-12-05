@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { WorkoutDAO } from "@/lib/dao/workout.dao";
+import { WorkoutDAO } from "@/lib/dao/repositories";
 import { getSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
 import { addExercise, deleteExercise } from "@/actions/admin";

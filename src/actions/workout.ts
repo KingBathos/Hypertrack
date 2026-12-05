@@ -4,10 +4,10 @@ import { getSession } from "@/lib/auth/session";
 import { revalidatePath } from "next/cache";
 import crypto from "crypto";
 import { logSecurityAction } from "@/lib/audit";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { WorkoutDAO } from "@/lib/dao/workout.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { WorkoutDAO } from "@/lib/dao/repositories";
 import { calculateEpley1RM, calculateVolumeLoad } from "@/lib/domain/biomechanics";
-import { ProfileDAO } from "@/lib/dao/profile.dao";
+import { ProfileDAO } from "@/lib/dao/repositories";
 
 function generateId(prefix: string) {
   return `${prefix}_${crypto.randomBytes(13).toString("hex").toUpperCase()}`;

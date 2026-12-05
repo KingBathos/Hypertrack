@@ -4,8 +4,8 @@ import { getSession } from "@/lib/auth/session";
 import { revalidatePath } from "next/cache";
 import { ulid } from "ulid";
 import { biometricsSchema } from "@/lib/schemas/profile.schema";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { ProfileDAO } from "@/lib/dao/profile.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { ProfileDAO } from "@/lib/dao/repositories";
 import { calculateWHR } from "@/lib/domain/biometrics";
 import { logSecurityAction } from "@/lib/audit";
 

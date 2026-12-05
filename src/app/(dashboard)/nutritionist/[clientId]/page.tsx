@@ -1,8 +1,8 @@
 import { setNutritionProtocol } from "./actions";
-import { UserDAO } from "@/lib/dao/user.dao";
-import { ProfileDAO } from "@/lib/dao/profile.dao";
-import { NutritionDAO } from "@/lib/dao/nutrition.dao";
-import { WorkoutDAO } from "@/lib/dao/workout.dao";
+import { UserDAO } from "@/lib/dao/repositories";
+import { ProfileDAO } from "@/lib/dao/repositories";
+import { NutritionDAO } from "@/lib/dao/repositories";
+import { WorkoutDAO } from "@/lib/dao/repositories";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
 import Link from "next/link";

@@ -8,6 +8,7 @@
 
 import { ObjectId } from "mongodb";
 import { BaseDAO } from "./base.dao";
+import type { IDashboardRepository } from "./contracts/dashboard.repository";
 import type { DashboardCacheDocument, CachePeriod } from "../../types/dashboard";
 
 export interface DashboardCacheEntry {
@@ -20,7 +21,7 @@ export interface DashboardCacheEntry {
   calculatedAt: Date;
 }
 
-class DashboardDAOImpl extends BaseDAO<DashboardCacheDocument> {
+export class DashboardDAOImpl extends BaseDAO<DashboardCacheDocument> implements IDashboardRepository {
   constructor() {
     super("dashboard_cache");
   }
@@ -58,5 +59,3 @@ class DashboardDAOImpl extends BaseDAO<DashboardCacheDocument> {
     );
   }
 }
-
-export const DashboardDAO = new DashboardDAOImpl();

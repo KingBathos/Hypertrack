@@ -8,6 +8,7 @@
 
 import { ObjectId } from "mongodb";
 import { BaseDAO } from "./base.dao";
+import type { IProfileRepository } from "./contracts/profile.repository";
 
 export interface BodyMeasurementDTO {
   publicId: string;
@@ -19,7 +20,7 @@ export interface BodyMeasurementDTO {
   date?: Date;
 }
 
-class ProfileDAOImpl extends BaseDAO<any> {
+export class ProfileDAOImpl extends BaseDAO<any> implements IProfileRepository {
   constructor() {
     super("profiles");
   }
@@ -164,5 +165,3 @@ class ProfileDAOImpl extends BaseDAO<any> {
       .toArray();
   }
 }
-
-export const ProfileDAO = new ProfileDAOImpl();

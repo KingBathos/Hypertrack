@@ -8,6 +8,7 @@
 
 import { ObjectId } from "mongodb";
 import { BaseDAO } from "./base.dao";
+import type { IAuditRepository } from "./contracts/audit.repository";
 
 export interface AuditLogDocument {
   _id?: ObjectId;
@@ -18,7 +19,7 @@ export interface AuditLogDocument {
   details: Record<string, any>;
 }
 
-class AuditDAOImpl extends BaseDAO<AuditLogDocument> {
+export class AuditDAOImpl extends BaseDAO<AuditLogDocument> implements IAuditRepository {
   constructor() {
     super("audit_logs");
   }
@@ -78,5 +79,3 @@ class AuditDAOImpl extends BaseDAO<AuditLogDocument> {
       .toArray();
   }
 }
-
-export const AuditDAO = new AuditDAOImpl();

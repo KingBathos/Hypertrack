@@ -13,6 +13,7 @@
 
 import { ObjectId } from "mongodb";
 import { BaseDAO } from "./base.dao";
+import type { IWorkoutRepository } from "./contracts/workout.repository";
 import { calculateEpley1RM } from "../domain/biomechanics";
 import type {
   WorkoutSessionDocument,
@@ -64,7 +65,7 @@ export interface RecordWorkoutSessionDTO {
   exercises: any[];
 }
 
-class WorkoutDAOImpl extends BaseDAO<any> {
+export class WorkoutDAOImpl extends BaseDAO<any> implements IWorkoutRepository {
   constructor() {
     super("workout_sessions");
   }
@@ -780,5 +781,3 @@ class WorkoutDAOImpl extends BaseDAO<any> {
     return results.length ? results[0] : null;
   }
 }
-
-export const WorkoutDAO = new WorkoutDAOImpl();

@@ -8,8 +8,9 @@
 import { ObjectId, type Filter, type UpdateFilter } from "mongodb";
 import { BaseDAO } from "./base.dao";
 import type { UserDocument } from "../../types/user";
+import type { IUserRepository } from "./contracts/user.repository";
 
-class UserDAOImpl extends BaseDAO<UserDocument> {
+export class UserDAOImpl extends BaseDAO<UserDocument> implements IUserRepository {
   constructor() {
     super("users");
   }
@@ -244,5 +245,3 @@ class UserDAOImpl extends BaseDAO<UserDocument> {
     );
   }
 }
-
-export const UserDAO = new UserDAOImpl();
