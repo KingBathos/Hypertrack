@@ -8,9 +8,10 @@ import { getSession } from "@/lib/auth/session";
 import Link from "next/link";
 import WeightChart from "@/components/telemetry/WeightChart";
 import { MacroRadialChart, MacroStackedChart } from "@/components/telemetry/NutritionCharts";
-import { ACTIVITY_LEVEL_LABELS, ACTIVITY_MULTIPLIERS, TRAINING_EXPERIENCE_LABELS, TRAINING_PHASE_LABELS, STRESS_LEVEL_LABELS } from "@/lib/schemas/profile.schema";
+import { ACTIVITY_LEVEL_LABELS, TRAINING_EXPERIENCE_LABELS, TRAINING_PHASE_LABELS, STRESS_LEVEL_LABELS } from "@/lib/schemas/profile.schema";
 import type { ActivityLevel } from "@/lib/schemas/profile.schema";
 import { analyzeTrainingLoad } from "@/lib/domain/trainingLoad";
+import { calculateBMR, calculateTDEE, ACTIVITY_MULTIPLIERS } from "@/lib/domain/metabolic";
 
 function getMealTypeBadge(type: string) {
   const norm = (type || "").toLowerCase();
@@ -84,16 +85,18 @@ export default async function NutritionistClientPage({ params }: { params: Promi
     trainingPhase = profile.goals?.trainingPhase ? (TRAINING_PHASE_LABELS[profile.goals.trainingPhase as keyof typeof TRAINING_PHASE_LABELS] || profile.goals.trainingPhase) : "N/A";
     primaryGoal = profile.goals?.primaryGoal || "N/A";
 
-    // TDEE REAL = BMR × Factor de Actividad (Mifflin-St Jeor)
+    // TDEE REAL = BMR × Factor de Actividad (Mifflin-St Jeor).
+    // El cálculo vive en el dominio puro `metabolic` (SRP): la página
+    // solo reúne los datos del perfil y presenta el resultado.
     if (profileWeight > 0 && profileHeight > 0 && profileAge > 0) {
-      const isMale = profile.demographics?.sex === "MALE";
-      bmr = isMale
-        ? (10 * profileWeight) + (6.25 * profileHeight) - (5 * profileAge) + 5
-        : (10 * profileWeight) + (6.25 * profileHeight) - (5 * profileAge) - 161;
-      
-      // Aplicar multiplicador de actividad si existe, default MODERATELY_ACTIVE
-      const multiplier = activityLevel ? (ACTIVITY_MULTIPLIERS[activityLevel] || 1.55) : 1.55;
-      tdee = Math.round(bmr * multiplier);
+      bmr = calculateBMR({
+        weightKg: profileWeight,
+        heightCm: profileHeight,
+        ageYears: profileAge,
+        sex: profile.demographics?.sex === "MALE" ? "MALE" : "FEMALE",
+      });
+      // Sin nivel de actividad registrado se asume MODERATELY_ACTIVE
+      tdee = calculateTDEE(bmr, activityLevel ?? "MODERATELY_ACTIVE");
     }
   }
 
