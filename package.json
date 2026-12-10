@@ -9,6 +9,9 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:e2e:api": "vitest run --config vitest.e2e.config.ts",
+    "test:load": "node scripts/load-test.mjs",
     "backup": "node scripts/backup.js",
     "maintenance:cleanup-audit": "node scripts/cleanup-audit-logs.js"
   },
@@ -31,6 +34,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@types/bcryptjs": "^2.4.6",
     "@types/dotenv": "^6.1.1",

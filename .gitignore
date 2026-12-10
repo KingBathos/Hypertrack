@@ -12,6 +12,8 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
 
 # respaldos generados por scripts/backup.js (no versionar datos)
 /backups/
